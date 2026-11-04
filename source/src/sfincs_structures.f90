@@ -750,183 +750,162 @@
         case(2)
            
              
-            if (hm0(nm) /= hm0(nm) .AND.  hm0(nmu) /= hm0(nmu)) then
-                    if (zsnm<structure_parameters(1, istruc) .and. zsnmu<structure_parameters(1, istruc)) then         
-                        cycle ! No flow over structure if water level at both sides is below the structure and there is no waves
-                    endif
+                        !
+            ! Determine which side has waves and which is upstream
+            ! NaN check: x /= x is .true. only for NaN
+            !
+            nm_has_waves  = (hm0(nm)  == hm0(nm))   ! .true. if not NaN
+            nmu_has_waves = (hm0(nmu) == hm0(nmu))  ! .true. if not NaN
+
+            !
+            ! Early exit: no waves on either side AND both water levels below crest
+            !
+            if (.not. nm_has_waves .and. .not. nmu_has_waves) then
+                if (zsnm < structure_parameters(1,istruc) .and. &
+                    zsnmu < structure_parameters(1,istruc)) cycle
+            end if
+
+            !
+            ! Set structure parameters
+            !
+            Cd            = 0.6
+            dike_normal_deg = structure_parameters(2, istruc)
+            dike_crest      = structure_parameters(1, istruc)
+            m_afvoercoeff   = 1.0
+            qstruc          = 0.0
+
+            !
+            ! Determine upstream side: pick the side with higher water level
+            ! If one side has no waves, use the other side's wave parameters
+            !
+            if (nm_has_waves .and. nmu_has_waves) then
+                ! Both sides have waves — upstream is the higher water level side
+                upstream_is_nm = (zsnm >= zsnmu)
+            elseif (nm_has_waves) then
+                upstream_is_nm = .false.   ! only nmu has waves — treat nmu as wave side
+            elseif (nmu_has_waves) then
+                upstream_is_nm = .true.    ! only nm has waves — treat nm as wave side
             else
-                  if (hm0(nm) /= hm0(nm)) then
-                      zs_temp = zsnmu
-                      hm0_temp = hm0(nmu)
-                  elseif (hm0(nmu) /= hm0(nmu)) then
-                      zs_temp = zsnm
-                     hm0_temp = hm0(nm)
-                  else 
-                      if (zsnm>zsnmu) then
-                          zs_temp = zsnm
-                          hm0_temp = hm0(nm)
-                      else
-                          zs_temp = zsnmu
-                          hm0_temp = hm0(nmu)
-                      end if
-                 end if
-                 Rc = structure_parameters(1, istruc)-zs_temp
-                 if (Rc>2*hm0_temp) then  
-                     !
-                     cycle ! No overtopping over structure
-                     !
-                 endif 
+                upstream_is_nm = (zsnm >= zsnmu)
+            end if
 
-           end if  
-             
-             
-            Cd = 0.6
-            dike_normal_deg = structure_parameters(2, istruc) ! Direction of the outward-facing normal of the dike (degrees). Example: a north-facing slope has normal = 0°, east-facing = 90°.
-            dike_crest = structure_parameters(1, istruc)
-            m = 0.0 ! Modular limit ...
-            m_afvoercoeff = 1
-            
-            if (zsnm>structure_parameters(1, istruc) .or. zsnmu>structure_parameters(1, istruc)) then ! overflow
-            !if (hm0(nm) /= hm0(nm) .AND.  hm0(nmu) /= hm0(nmu)) then !! ONLY OVERFLOW
-                    if  (zsnm>zsnmu) then
-                       idir = 1
-                    else
-                       idir = -1
-                    endif
-                    
-                    dh = zsnm - zsnmu   ! signed, negative = return flow
-                    h_up = max(zsnm, zsnmu)   ! upstream level
-                    h_down = min(zsnm, zsnmu) ! downstream level
+            ! Assign upstream/downstream variables based on side
+            if (upstream_is_nm) then
+                zs_up   = zsnm
+                zs_down = zsnmu
+                hm01    = hm0(nm)
+                tm01    = sw_tp(nm)
+                wave_direction_deg = mean_wave_direction(nm)
+                idir    = 1
+            else
+                zs_up   = zsnmu
+                zs_down = zsnm
+                hm01    = hm0(nmu)
+                tm01    = sw_tp(nmu)
+                wave_direction_deg = mean_wave_direction(nmu)
+                idir    = -1
+            end if
 
-                    ! h_breach based on upstream head (always positive), no flow if h_up < breach_level
-                    h_crest = max(h_up - dike_crest, 0.0)
-                    h_crest_sub = max(h_down - dike_crest, 0.0)
+            Rc     = dike_crest - zs_up
+            h_up   = zs_up   - dike_crest   ! head above crest on upstream side (>0 = overflow)
+            h_down = zs_down - dike_crest   ! head above crest on downstream side
 
-                    ! submergence ratio determines free vs submerged
-                    h_diff = max(h_up - h_down, 0.0)  ! always >= 0
-                        
-                    threshold = (2.0/3.0) * h_up
-                    epsilon = 1.0e-1  !
-                    smooth_sign = dh / (abs(dh) + epsilon)
+            !
+            ! Early exit: freeboard too large for overtopping to matter
+            !
+            if (.not. nm_has_waves .and. .not. nmu_has_waves) then
+                ! no waves — skip if no overflow
+                if (Rc >= 0.0) cycle
+            else
+                ! waves present — skip if freeboard > 2*Hm0
+                if (Rc > 2.0 * hm01) cycle
+            end if
 
-                    if (h_down <= dike_crest .or. h_down < threshold - epsilon) then
-                        ! Free flow - either downstream below crest, or below submergence threshold
-                        qq = 1.71 * h_crest**1.5
-                    else if (h_down > threshold + epsilon) then
-                        ! Submerged flow
-                        qq = m_afvoercoeff  * h_crest_sub * sqrt(2.0 * 9.81 * h_diff)
-                    else
-                        ! Transition zone
-                        alpha = (h_down - (threshold - epsilon)) / (2.0 * epsilon)
-                        !write(logstr,'(a,f12.4,a,f12.4,a,f12.4,a,f12.4)') 'Transition zone, alpha: ', alpha, ' - h_down ', h_down, ' - threshold ', threshold, ' - h_up ', h_up
-                        !call write_log(logstr, 1)
-                        qq_free = 1.71 * h_crest**1.5
-                        qq_sub  = m_afvoercoeff * h_crest_sub * sqrt(2.0 * 9.81 * h_diff)
-                        qq = (1.0 - ABS(alpha)) * qq_free + ABS(alpha) * qq_sub ! takes the absolute value of alpha because below the sign of qstruc is determined by idir
-                    end if
+            !
+            ! ---- OVERFLOW: at least one side above crest ----
+            !
+            if (zs_up > dike_crest) then
 
-                    qstruc = qq * abs(smooth_sign) ! takes the absolute value of smooth_sign because below the sign of qstruc is determined by idir
-                    !write(logstr,'(a,f12.4,a,f12.4,a,f12.4)') 'Overflow q: ', qstruc, ' - zs(nm) ', zs(nm), ' - zs(nmu)', zs(nmu)
-                    !call write_log(logstr, 1)     
-                    !write(logstr,'(a,i8,a,f12.4,a,f12.4)') 'nm: ', nm, ' - z_xz(nm) ', z_xz(nm), ' - z_yz(nm)', z_yz(nm)
-                    !call write_log(logstr, 1) 
-                    !write(logstr,'(a,i8,a,f12.4,a,f12.4)') 'nmu: ', nmu, ' - z_xz(nmu) ', z_xz(nmu), ' - z_yz(nmu)', z_yz(nmu)
-                    !call write_log(logstr, 1) 
-            else                                                !! OVERTOPPING
-                  if (hm0(nm) /= hm0(nm)) then
-                      hm01 = hm0(nmu)
-                      tm01 = sw_tp(nmu)
-                      h1 = zsnmu  - structure_parameters(1, istruc)
-                      idir = -1
-                      Rc = structure_parameters(1, istruc) - zsnmu
-                      h2 = zsnm  - structure_parameters(1, istruc)
-                      wave_direction_deg = mean_wave_direction(nmu) 
-                  elseif (hm0(nmu) /= hm0(nmu)) then
-                      hm01 = hm0(nm)
-                      tm01 = sw_tp(nm)
-                      h1 = zsnm  - structure_parameters(1, istruc)
-                      idir = 1
-                      Rc = structure_parameters(1, istruc) - zsnm
-                      h2 = zsnmu - structure_parameters(1, istruc)
-                      wave_direction_deg = mean_wave_direction(nm) 
-                  else 
-                      if (zsnm>zsnmu) then
-                          !zs_temp = zsnm
-                          !hm0_temp = hm0(nm)
-                          hm01 = hm0(nm)
-                          tm01 = sw_tp(nm)
-                          h1 = zsnm  - structure_parameters(1, istruc)
-                          idir = 1
-                          Rc = structure_parameters(1, istruc) - zsnm
-                          h2 = zsnmu - structure_parameters(1, istruc)
-                          wave_direction_deg = mean_wave_direction(nm) ! Wave direction in degrees, with 0 degrees being north and increasing clockwise    
-                      else
-                          !zs_temp = zsnmu
-                          !hm0_temp = hm0(nmu)
-                          hm01 = hm0(nmu)
-                          tm01 = sw_tp(nmu)
-                          h1 = zsnmu  - structure_parameters(1, istruc)
-                          idir = -1
-                          Rc = structure_parameters(1, istruc) - zsnmu
-                          h2 = zsnm  - structure_parameters(1, istruc)
-                          wave_direction_deg = mean_wave_direction(nmu)    
-                      end if
-                      
-                 end if
-                if (hm01>0.0 .AND. Rc<0) then !! Overtopping if Rc <0 and if there are waves (hm01>0)
-                    Lm01 = g*tm01**2.0/(2.0*pi) ! deep water wavelength 
-                    sm10 = hm01/Lm01
-                    alpha = 0.523599 !slope of the front face of the structure, assuming 30 degrees here for now, TO DO: do we want to make this a parameter?
-                    breaker_parameter = TAN(alpha)/(hm01/Lm01)**0.5 !Iribarren number
-                    write(logstr,'(a)') 'Calculating overtopping'
-                    call write_log(logstr, 1) 
-                
-                    ! Influence of roughness of outer slope
-                    if (hm01 < 0.75) then
-                        gamma_f = 1.15*hm01**0.5 ! If grass slope
-                    else
-                        gamma_f = 1.0 ! for grass, concrete, asphalt, closed concrete block. 0.9 for basalt, basalton, placed revetment block according to Table 5.2 EuroTop Manual 2018
-                    end if
-                
-                    gamma_b = 1 ! no Influence of an outer berm, TO DO: add this later
-                
-                    angle_dike_wave = wave_direction_deg - dike_normal_deg
-                    angle_dike_wave = mod(angle_dike_wave + 180.0, 360.0) - 180.0
-                    if (ABS(angle_dike_wave) >90) then
-                        gamma_beta=0
-                        write(logstr,'(a,f12.4,a,f12.4,a,f12.4,a,f12.4,a,f12.4)') 'WARNING NO OVERTOPPING !! angle waves behind dike: ', angle_dike_wave, ' - at location: z_xz(nmu) ', z_xz(nmu), ', z_yz(nmu)', z_yz(nmu), ' - OR z_xz(nm): ',z_xz(nm), ', z_yz(nm)', z_yz(nm)
-                        call write_log(logstr, 1) 
-                    elseif (ABS(angle_dike_wave) >0 .and. ABS(angle_dike_wave) < 80) then
-                        gamma_beta = 1 - 0.0033 * ABS(angle_dike_wave)! Influence of oblique wave attack for short crested waves based on overtopping manual see equation 5.29 
-                    elseif (ABS(angle_dike_wave) >= 80) then
-                        gamma_beta = 0.736                    
-                    end if
-                
-                    gamma_nu = 1 ! No storm wall, TO DO: add this later
-                    gamma_star = 1 ! No storm wall and bullnose, TO DO: add this later
-                
-                    if (breaker_parameter > 5 .OR. sm10>0.01) then
-                        ! 
-                        !normal overtopping equation, using the mean approach of the EuroTop Manual 2018, Eq.10 and 5.11
-                        !
-                        q_overtopping = 0.023*sqrt(g*hm01**3.0)/SQRT(TAN(alpha))*gamma_b*breaker_parameter*exp(-(2.7*Rc/(breaker_parameter*hm01*gamma_b*gamma_f*gamma_beta*gamma_nu))**1.3)
-                        q_max = 0.09*SQRT(g*hm01**3.0)*exp(-(1.5*Rc/(hm01*gamma_f*gamma_beta*gamma_star))**1.3)
-                        qstruc = MIN(q_overtopping, q_max)
-                    else
-                        !
-                        ! Shallow forshore using the mean approach for shallow foreshore of the EuroTop Manual 2018, Eq. 5.15
-                        !   
-                        qstruc = 10**(-0.79)*SQRT(g*hm01**3.0)*exp(-Rc/(gamma_f*gamma_beta*hm01*(0.33+0.022*breaker_parameter)))
-                    end if
-                    write(logstr,'(a,f12.4,a,f12.4,a,f12.4)') 'Overtopping q: ', qstruc, ' - zs(nm) ', zs(nm), ' - zs(nmu)', zs(nmu)
-                    call write_log(logstr, 1)     
-                    write(logstr,'(a,i8,a,f12.4,a,f12.4)') 'nm: ', nm, ' - z_xz(nm) ', z_xz(nm), ' - z_yz(nm)', z_yz(nm)
-                    call write_log(logstr, 1) 
-                    write(logstr,'(a,i8,a,f12.4,a,f12.4)') 'nmu: ', nmu, ' - z_xz(nmu) ', z_xz(nmu), ' - z_yz(nmu)', z_yz(nmu)
-                    call write_log(logstr, 1) 
+                h_crest     = MAX(zs_up   - dike_crest, 0.0)
+                h_crest_sub = MAX(zs_down - dike_crest, 0.0)
+                h_diff      = MAX(zs_up   - zs_down,    0.0)
+                threshold   = (2.0/3.0) * zs_up
+                epsilon     = 1.0e-1
+
+                if (h_down <= dike_crest .or. zs_down < threshold - epsilon) then
+                    ! Free flow
+                    qq = 1.71 * h_crest**1.5
+
+                else if (zs_down > threshold + epsilon) then
+                    ! Submerged flow
+                    qq = m_afvoercoeff * h_crest_sub * SQRT(2.0 * 9.81 * h_diff)
+
+                else
+                    ! Transition zone — blend free and submerged
+                    alpha_blend = (zs_down - (threshold - epsilon)) / (2.0 * epsilon)
+                    qq_free     = 1.71 * h_crest**1.5
+                    qq_sub      = m_afvoercoeff * h_crest_sub * SQRT(2.0 * 9.81 * h_diff)
+                    qq          = (1.0 - ABS(alpha_blend)) * qq_free + ABS(alpha_blend) * qq_sub
                 end if
-            end if 
-             
+
+                qstruc = idir * qq
+
+            !
+            ! ---- OVERTOPPING: both sides below crest but waves present ----
+            !
+            else if (hm01 > 0.0 .and. Rc >= 0.0) then
+
+                ! Wave parameters
+                Lm01              = g * tm01**2.0 / (2.0 * pi)
+                sm10              = hm01 / Lm01
+                alpha             = 0.523599   ! 30 degree slope — TODO: make parameter
+                breaker_parameter = TAN(alpha) / SQRT(sm10)
+
+                ! Roughness factor
+                gamma_f    = merge(1.15 * SQRT(hm01), 1.0, hm01 < 0.75)
+                gamma_b    = 1.0   ! no berm — TODO
+                gamma_nu   = 1.0   ! no storm wall — TODO
+                gamma_star = 1.0   ! no bullnose — TODO
+
+                ! Obliquity factor
+                angle_dike_wave = MOD(wave_direction_deg - dike_normal_deg + 180.0, 360.0) - 180.0
+                abs_angle       = ABS(angle_dike_wave)
+
+                if (abs_angle > 90.0) then
+                    write(logstr,'(a,f8.1,a,f10.1,a,f10.1,a,f10.1,a,f10.1)') &
+                        'WARNING: waves behind dike, angle=', angle_dike_wave, &
+                        ' at (nm): ', z_xz(nm), ',', z_yz(nm), &
+                        ' (nmu): ', z_xz(nmu), ',', z_yz(nmu)
+                    call write_log(logstr, 1)
+                    gamma_beta = 0.0
+                else if (abs_angle >= 80.0) then
+                    gamma_beta = 0.736
+                else
+                    gamma_beta = 1.0 - 0.0033 * abs_angle
+                end if
+
+                ! Overtopping discharge (EurOtop 2018)
+                if (breaker_parameter <= 5.0 .and. sm10 <= 0.01) then
+                    !
+                    ! Shallow foreshore — Eq. 5.15
+                    !
+                    qstruc = 10.0**(-0.79) * SQRT(g * hm01**3.0) * &
+                             EXP(-Rc / (gamma_f * gamma_beta * hm01 * (0.33 + 0.022 * breaker_parameter)))
+                else
+                    !
+                    ! Normal overtopping — Eq. 5.10 and 5.11
+                    !
+                    q_overtopping = 0.023 * SQRT(g * hm01**3.0 / TAN(alpha)) * &
+                                    gamma_b * breaker_parameter * &
+                                    EXP(-(2.7 * Rc / (breaker_parameter * hm01 * gamma_b * gamma_f * gamma_beta * gamma_nu))**1.3)
+                    q_max  = 0.09 * SQRT(g * hm01**3.0) * &
+                             EXP(-(1.5 * Rc / (hm01 * gamma_f * gamma_beta * gamma_star))**1.3)
+                    qstruc = MIN(q_overtopping, q_max)
+                end if
+
+                qstruc = idir * qstruc
+
+            end if
                 
          case(3)
       end select
