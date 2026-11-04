@@ -1400,8 +1400,13 @@ contains
 				  m_afvoercoeff = 1.0   ! afvoercoefficient
                   B0 = 10.0 ! initial breach width                  
                   
-                  zs_polder = (zs(nmout)+ zs(nmindsrc_neighbor_right(idrn))+ zs(nmindsrc_neighbor_left(idrn))+ zs(nmindsrc_neighbor_up(idrn))+ zs(nmindsrc_neighbor_down(idrn))+ zs(nmindsrc_neighbor_upright(idrn))+ zs(nmindsrc_neighbor_upleft(idrn))+ zs(nmindsrc_neighbor_downright(idrn))+ zs(nmindsrc_neighbor_downleft(idrn)))/9 ! inside water level
-                  !zs_polder = zs(nmindsrc_neighbor_right(idrn))! (zs(nmout)+ zs(nmindsrc_neighbor_right(idrn)))/2 ! inside water level
+                  if (include_discharge == 0.0) then
+                    zs_polder = (zs(nmout)+ zs(nmindsrc_neighbor_right(idrn))+ zs(nmindsrc_neighbor_left(idrn))+ zs(nmindsrc_neighbor_up(idrn))+ zs(nmindsrc_neighbor_down(idrn))+ zs(nmindsrc_neighbor_upright(idrn))+ zs(nmindsrc_neighbor_upleft(idrn))+ zs(nmindsrc_neighbor_downright(idrn))+ zs(nmindsrc_neighbor_downleft(idrn)))/9 ! inside water level
+                  elseif (include_discharge == 1.0) then
+                    zs_polder = (zs(nmout)+ zs(nmindsrc_neighbor_right(idrn)))/2 ! inside water level
+                  elseif (include_discharge == 2.0) then
+                      zs_polder = zs(nmindsrc_neighbor_right(idrn)) ! inside water level
+                  end if
                   B_old = breach_width(idrn)
                   write(logstr,'(a,f12.4,a,f12.4,a,f12.4)') 't: ', t, 'polder water level:', zs(nmout), ' - average of neighbor cells:', zs_polder
                   call write_log(logstr,0)
@@ -1484,15 +1489,15 @@ contains
                   !
                    
                     if (t >= tbreach) then
-                        if (include_discharge == 0.0) then ! does NOT include zs_polder in discharge calculations
-                            dh = zs(nmin) - zs(nmout)   ! signed, negative = return flow
-                            h_up = max(zs(nmin), zs(nmout))   ! upstream level
-                            h_down = min(zs(nmin), zs(nmout)) ! downstream level
-                        elseif (include_discharge == 1.0) then ! does  include zs_polder in discharge calculations
-                            dh = zs(nmin) - zs_polder   ! signed, negative = return flow
-                            h_up = max(zs(nmin), zs_polder)   ! upstream level
-                            h_down = min(zs(nmin), zs_polder) ! downstream level
-                        end if
+                        !if (include_discharge == 0.0) then ! does NOT include zs_polder in discharge calculations
+                        !    dh = zs(nmin) - zs(nmout)   ! signed, negative = return flow
+                        !    h_up = max(zs(nmin), zs(nmout))   ! upstream level
+                         !   h_down = min(zs(nmin), zs(nmout)) ! downstream level
+                        !elseif (include_discharge == 1.0) then ! does  include zs_polder in discharge calculations
+                        dh = zs(nmin) - zs_polder   ! signed, negative = return flow
+                        h_up = max(zs(nmin), zs_polder)   ! upstream level
+                        h_down = min(zs(nmin), zs_polder) ! downstream level
+                        !end if
                                                
                         ! h_breach based on upstream head (always positive), no flow if h_up < breach_level
                         h_breach = max(h_up - breach_level_gather(idrn), 0.0)
@@ -1502,7 +1507,7 @@ contains
                         h_diff = max(h_up - h_down, 0.0)  ! always >= 0
                         
                         threshold = (2.0/3.0) * h_up
-                        epsilon = 1.0e-1  !
+                        epsilon = MAX(abs(h_up)*0.01,1e-1)  !
                         smooth_sign = dh / (abs(dh) + epsilon)
                             
                         if (h_breach == 0.0) then
@@ -1876,83 +1881,85 @@ contains
                   !!!! STARTING CRITERIA FOR BREACHING, IF OUTSIDE WATER LEVEL IS HIGHER THAN CRITICAL WATER LEVEL, THEN BREACHING STARTS
                   
                   if (breach_started(idrn) == 0) then
-                        
-   
-                        if (snapwave) then
-                            !write(logstr,'(a,f12.4,a,f12.4)') 'CHECK 1, t:', t, ' - dtwave: ', dtwave_log(idrn)
-                            !call write_log(logstr, 1)  
-                            if (t>dtwave_log(idrn)) then!(mod(t, dtwave)==0) then ! If t is a multiple of dtwave
-                                Cd = 0.6
-                                dtwave_log(idrn)= dtwave_log(idrn)+dtwave
-                                !write(logstr,'(a)') 'CHECK 2'
-                                !call write_log(logstr, 1) 
-                                !
-                                ! Calculate wave parameters
-                                !
-                                hm01 = hm0(nmin)
-                                tm01 = sw_tp(nmin)
-                                Rc = z_crest - zs(nmin)
-                                wave_direction_deg = mean_wave_direction(nmin) ! Wave direction in degrees, with 0 degrees being north and increasing clockwise
-                                
 
-                                Lm01 = g*tm01**2.0/(2.0*pi) ! deep water wavelength 
-                                sm10 = hm01/Lm01
-                                alpha = 0.523599 !slope of the front face of the structure, assuming 30 degrees here for now, TO DO: do we want to make this a parameter?
-                                breaker_parameter = TAN(alpha)/(hm01/Lm01)**0.5 !Iribarren number
-                                
-                                angle_dike_wave = wave_direction_deg - dike_normal_deg
-                                !angle_dike_wave = mod(angle_dike_wave + 180.0, 360.0) - 180.0
-                                if (angle_dike_wave >0 .and. angle_dike_wave < 80) then
-                                    gamma_beta = 1 - 0.0033 * ABS(angle_dike_wave)! Influence of oblique wave attack for short crested waves based on overtopping manual see equation 5.29 
-                                elseif (ABS(angle_dike_wave) >= 80) then
-                                    gamma_beta = 0.736                    
-                                end if
-                                ! Influence of roughness of outer slope
-                                if (hm01 < 0.75) then
-                                    gamma_f = 1.15*hm01**0.5 ! If grass slope
+                        Rc = z_crest - zs(nmin)
+
+                        ! ---- OVERTOPPING (snapwave only) ----
+                        if (snapwave .and. hm0(nmin) == hm0(nmin) .and. t > dtwave_log(idrn)) then
+
+                            if (hm0(nmin) > 0.0 .and. Rc >= 0) then
+
+                                dtwave_log(idrn) = dtwave_log(idrn) + dtwave
+
+                                ! Wave parameters
+                                hm01   = hm0(nmin)
+                                tm01   = sw_tp(nmin)
+                                Lm01   = g * tm01**2.0 / (2.0 * pi)
+                                sm10   = hm01 / Lm01
+                                alpha  = 0.523599
+                                breaker_parameter = TAN(alpha) / SQRT(hm01 / Lm01)
+
+                                ! Obliquity correction
+                                angle_dike_wave = mod(mean_wave_direction(nmin) - dike_normal_deg + 180.0, 360.0) - 180.0
+
+                                if (ABS(angle_dike_wave) > 90.0) then
+                                    gamma_beta = 0.0
+                                elseif (ABS(angle_dike_wave) >= 80.0) then
+                                    gamma_beta = 0.736
                                 else
-                                    gamma_f = 1.0 ! for grass, concrete, asphalt, closed concrete block. 0.9 for basalt, basalton, placed revetment block according to Table 5.2 EuroTop Manual 2018
+                                    gamma_beta = 1.0 - 0.0033 * ABS(angle_dike_wave)
                                 end if
-                
-                                gamma_b = 1 ! no Influence of an outer berm, TO DO: add this later
-                                
-                                Ru2 = 1.65*gamma_b*gamma_f*gamma_beta*breaker_parameter*hm01
-                                Ru2_max = 1.0*gamma_f*gamma_beta*(4-1.5/sqrt(gamma_b*breaker_parameter))*hm01
-                                Ru2 = MIN(Ru2, Ru2_max)
-                                write(logstr,'(a,f12.4,a,f12.4,a,f12.4,a,f12.4)') 'Calculating damage AT t: ', t, ' - hm01: ', hm01, ' - Rc: ', Rc, ' - Ru2: ', Ru2
-                                call write_log(logstr, 1) 
-                                if (Ru2>Rc) then
-                                    
-                                    
-                                    u = 1.35*SQRT(9.81*(Ru2-Rc))
-                                    write(logstr,'(a,f12.4,a,f12.4)') 'u: ', u, ' - uc_cumbelas: ', uc_cumbelas
-                                    call write_log(logstr, 1) 
-                                    if (u>uc_cumbelas)then
-                                        Pov = EXP(-(SQRT(-LOG(0.02))*Rc/Ru2)**2)
-                                        N_ow = dtwave/tm01 * Pov
-                                        write(logstr,'(a,f12.4,a,f12.4)') 'Pov: ', Pov, ' - N_ow ', N_ow
-                                        call write_log(logstr, 1) 
-                                        
-                                        D_step = N_ow*(u-uc_cumbelas)
-                                        breach_initial_duration(idrn)= breach_initial_duration(idrn) + D_step
-                                        write(logstr,'(a,f12.4,a,f12.4)') 'D_step: ', D_step, ' - ucbreach_initial_duration(idrn) ', breach_initial_duration(idrn)
-                                        call write_log(logstr, 1) 
-                                        if (breach_initial_duration(idrn)>=7000) then
-                                            write(logstr,'(a,f12.4,a,f12.4)') 'BREACH STARTING AT t: ', t, ' - D: ', breach_initial_duration(idrn)
-                                            call write_log(logstr, 1)  
-                                            breach_started(idrn)=t ! Start breaching at this time
-                                            write(logstr,'(a)') ' done'
-                                            call write_log(logstr, 1)   
-                                        end if
+
+                                ! Roughness correction
+                                gamma_f = merge(1.15 * hm01**0.5, 1.0, hm01 < 0.75)
+                                gamma_b = 1.0
+
+                                ! Runup
+                                Ru2     = MIN(1.65 * gamma_b * gamma_f * gamma_beta * breaker_parameter * hm01, &
+                                              1.0  * gamma_f * gamma_beta * (4.0 - 1.5 / SQRT(gamma_b * breaker_parameter)) * hm01)
+
+                                ! Damage accumulation from overtopping
+                                if (Ru2 > Rc) then
+                                    u = 1.35 * SQRT(9.81 * (Ru2 - Rc))
+                                    if (u > uc_cumbelas) then
+                                        Pov   = EXP(-(SQRT(-LOG(0.02)) * Rc / Ru2)**2)
+                                        N_ow  = dtwave / tm01 * Pov
+                                        D_step = N_ow * (u**2 - uc_cumbelas**2)
+                                        breach_initial_duration(idrn) = breach_initial_duration(idrn) + D_step
                                     end if
                                 end if
-                            
-                            endif
-                         endif      
-                      
 
-                          
-                  end if
+                            end if
+
+                        end if
+
+                        ! ---- OVERFLOW (always, when Rc < 0) ----
+                        if (Rc < 0) then
+                            u = 0.6 * SQRT(2.0 * 9.81 * ABS(Rc))
+                            if (u > uc_cumbelas) then
+                                D_step = dt * (u**2 - uc_cumbelas**2)
+                                breach_initial_duration(idrn) = breach_initial_duration(idrn) + D_step
+                            end if
+                        end if
+
+                        ! ---- CHECK BREACH THRESHOLD ----
+                        if (breach_initial_duration(idrn) >= 7000) then
+                            if (Rc < 0) then
+                                write(logstr,'(a,f12.4,a,f12.4,a,i4,a,f12.4)') &
+                                    'BREACH STARTING because of overflow AT t: ', t, &
+                                    ' - D: ', breach_initial_duration(idrn), &
+                                    ' - Breach ID: ', idrn, ' - dt check: ', dt
+                            else
+                                write(logstr,'(a,f12.4,a,f12.4,a,i4,a,f12.4)') &
+                                    'BREACH STARTING because of overtopping AT t: ', t, &
+                                    ' - D: ', breach_initial_duration(idrn), &
+                                    ' - Breach ID: ', idrn, ' - dt check: ', dt
+                            end if
+                            call write_log(logstr, 1)
+                            breach_started(idrn) = t
+                        end if
+
+                    end if
                   
                   
                   
