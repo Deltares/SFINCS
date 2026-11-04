@@ -628,14 +628,18 @@
    real*4                       :: gamma_f,gamma_b,gamma_beta,gamma_nu,gamma_star,angle_dike_wave, wave_direction_deg, dike_normal_deg
    real*4                       :: zs_temp, hm0_temp
    real*4                       :: dike_crest, dh, h_up, h_down, h_crest, h_crest_sub, h_diff, threshold, epsilon, smooth_sign, qq, qq_free, qq_sub,m_afvoercoeff
-   !
+   real*4                       :: zs_up, zs_down, alpha_blend, abs_angle
    integer  :: count0
    integer  :: count1
    integer  :: count_rate
    integer  :: count_max
    real     :: tloop
-   !   
+   !  
+   logical :: nm_has_waves
+   logical :: nmu_has_waves, upstream_is_nm
    call system_clock(count0, count_rate, count_max)
+   
+   
    
    
    
@@ -747,15 +751,18 @@
                !
             endif 
             !
-        case(2)
+      case(2)
            
              
                         !
             ! Determine which side has waves and which is upstream
             ! NaN check: x /= x is .true. only for NaN
             !
-            nm_has_waves  = (hm0(nm)  == hm0(nm))   ! .true. if not NaN
-            nmu_has_waves = (hm0(nmu) == hm0(nmu))  ! .true. if not NaN
+            
+
+            nm_has_waves  = .not. (hm0(nm)  /= hm0(nm))! .true. if not NaN
+            nmu_has_waves = .not. (hm0(nmu) /= hm0(nmu))! .true. if not NaN
+
 
             !
             ! Early exit: no waves on either side AND both water levels below crest
