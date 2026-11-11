@@ -1,4 +1,4 @@
-   module sfincs_structures
+ï»¿   module sfincs_structures
 
    use sfincs_error
    use sfincs_log
@@ -106,6 +106,7 @@
    integer,   dimension(:), allocatable  :: uv_indices   
    integer,   dimension(:), allocatable  :: vertices 
    integer*1, dimension(:), allocatable  :: istruc
+   
    !
    write(logstr,'(a)')'Info    : reading weir file'
    call write_log(logstr, 0)
@@ -388,7 +389,6 @@
    !
    write(logstr,'(a,i0,a)')'Info    : ', nrstructures, ' structure u/v points found'
    call write_log(logstr, 0)
-   !
    end subroutine
 
    
@@ -628,7 +628,7 @@
    real*4                       :: gamma_f,gamma_b,gamma_beta,gamma_nu,gamma_star,angle_dike_wave, wave_direction_deg, dike_normal_deg
    real*4                       :: zs_temp, hm0_temp
    real*4                       :: dike_crest, dh, h_up, h_down, h_crest, h_crest_sub, h_diff, threshold, epsilon, smooth_sign, qq, qq_free, qq_sub,m_afvoercoeff
-   real*4                       :: zs_up, zs_down, alpha_blend, abs_angle
+   real*4                       :: zs_up, zs_down, alpha_blend, abs_angle, zb_up, zb_down
    integer  :: count0
    integer  :: count1
    integer  :: count_rate
@@ -660,58 +660,9 @@
       zsnm  = zs(nm)
       zsnmu = zs(nmu)      
       
-      
-      !if (qtsrc(ip) > 0) then
-      !     cycle ! already draining point, no flow
-      !else
-        !  if (snapwave) then
-        !!      if (hm0(nm) /= hm0(nm) .AND.  hm0(nmu) /= hm0(nmu)) then
-        !            if (zsnm<structure_parameters(1, istruc) .and. zsnmu<structure_parameters(1, istruc)) then         
-        !                !
-         !               cycle ! No flow over structure
-        !                !
-         !           endif
-       !       else
-         !!         if (hm0(nm) /= hm0(nm)) then
-         !             zs_temp = zsnmu
-         !             hm0_temp = hm0(nmu)
-         !         elseif (hm0(nmu) /= hm0(nmu)) then
-         !             zs_temp = zsnm
-         !             hm0_temp = hm0(nm)
-         !         else 
-         !             if (zsnm>zsnmu) then
-         !                 zs_temp = zsnm
-         !                 hm0_temp = hm0(nm)
-         !             else
-         !                 zs_temp = zsnmu
-         !                 hm0_temp = hm0(nmu)
-         !             end if
-       !          end if
-       !          Rc = structure_parameters(1, istruc)-zs_temp
-       !          if (Rc>2*hm0_temp) then  
-       !              !
-       !              cycle ! No overtopping over structure
-       !              !
-       !          endif 
-
-      !        end if 
-      !    
-      !    else
-      !        if (zsnm<structure_parameters(1, istruc) .and. zsnmu<structure_parameters(1, istruc)) then         
-      !              !
-      !              cycle ! No flow over structure
-      !              !
-      !        endif   
-      !    end if
-      !end if    
-          
-      !
       select case(structure_type(istruc))
       case(1)
-            
-          
-          
-          if (zsnm<structure_parameters(1, istruc) .and. zsnmu<structure_parameters(1, istruc)) then         
+            if (zsnm<structure_parameters(1, istruc) .and. zsnmu<structure_parameters(1, istruc)) then         
                     !
                  cycle ! No flow over structure
                     !
@@ -752,166 +703,162 @@
             endif 
             !
       case(2)
-           
-             
-                        !
-            ! Determine which side has waves and which is upstream
-            ! NaN check: x /= x is .true. only for NaN
+          
+            if (zsnm<structure_parameters(1, istruc) .and. zsnmu<structure_parameters(1, istruc)) then         
+                    !
+                 cycle ! No flow over structure
+                    !
+            endif   
             !
-            
-
-            nm_has_waves  = .not. (hm0(nm)  /= hm0(nm))! .true. if not NaN
-            nmu_has_waves = .not. (hm0(nmu) /= hm0(nmu))! .true. if not NaN
-
-
+            ! Broad-crested weir
             !
-            ! Early exit: no waves on either side AND both water levels below crest
-            !
-            if (.not. nm_has_waves .and. .not. nmu_has_waves) then
-                if (zsnm < structure_parameters(1,istruc) .and. &
-                    zsnmu < structure_parameters(1,istruc)) cycle
-            end if
-
-            !
-            ! Set structure parameters
-            !
+            m_afvoercoeff   = 1.0
             Cd            = 0.6
             dike_normal_deg = structure_parameters(2, istruc)
             dike_crest      = structure_parameters(1, istruc)
-            m_afvoercoeff   = 1.0
-            qstruc          = 0.0
-
             !
-            ! Determine upstream side: pick the side with higher water level
-            ! If one side has no waves, use the other side's wave parameters
-            !
-            if (nm_has_waves .and. nmu_has_waves) then
-                ! Both sides have waves — upstream is the higher water level side
-                upstream_is_nm = (zsnm >= zsnmu)
-            elseif (nm_has_waves) then
-                upstream_is_nm = .false.   ! only nmu has waves — treat nmu as wave side
-            elseif (nmu_has_waves) then
-                upstream_is_nm = .true.    ! only nm has waves — treat nm as wave side
+            !            
+            
+            if (zsnm /= zsnm) then         ! zsnm is NaN â†’ use nmu as upstream
+                write(logstr,'(a,f12.4,a,f12.4,a,l)') 'zsnm is nan: ', zsnm, ' - zsnmu ', zsnmu , ' - zsnm /= zsnm', zsnm /= zsnm 
+                       call write_log(logstr, 1)  
+                idir = -1
+                h1 = zsnmu - dike_crest
+                h2 = zsnm  - dike_crest  ! NaN, but downstream so less critical
+            elseif (zsnmu /= zsnmu) then   ! zsnmu is NaN â†’ use nm as upstream
+                idir = 1
+                h1 = zsnm  - dike_crest
+                h2 = zsnmu - dike_crest  ! NaN, but downstream so less critical
             else
-                upstream_is_nm = (zsnm >= zsnmu)
+                if (zsnm > zsnmu) then
+                    idir = 1
+                    h1 = zsnm  - dike_crest
+                    h2 = zsnmu - dike_crest
+                else
+                    idir = -1
+                    h1 = zsnmu - dike_crest
+                    h2 = zsnm  - dike_crest
+                end if
             end if
-
-            ! Assign upstream/downstream variables based on side
-            if (upstream_is_nm) then
-                zs_up   = zsnm
-                zs_down = zsnmu
-                hm01    = hm0(nm)
-                tm01    = sw_tp(nm)
-                wave_direction_deg = mean_wave_direction(nm)
-                idir    = 1
-            else
-                zs_up   = zsnmu
-                zs_down = zsnm
-                hm01    = hm0(nmu)
-                tm01    = sw_tp(nmu)
-                wave_direction_deg = mean_wave_direction(nmu)
-                idir    = -1
-            end if
-
-            Rc     = dike_crest - zs_up
-            h_up   = zs_up   - dike_crest   ! head above crest on upstream side (>0 = overflow)
-            h_down = zs_down - dike_crest   ! head above crest on downstream side
-
+            
             !
-            ! Early exit: freeboard too large for overtopping to matter
-            !
-            if (.not. nm_has_waves .and. .not. nmu_has_waves) then
-                ! no waves — skip if no overflow
-                if (Rc >= 0.0) cycle
-            else
-                ! waves present — skip if freeboard > 2*Hm0
-                if (Rc > 2.0 * hm01) cycle
-            end if
-
-            !
-            ! ---- OVERFLOW: at least one side above crest ----
-            !
-            if (zs_up > dike_crest) then
-
-                h_crest     = MAX(zs_up   - dike_crest, 0.0)
-                h_crest_sub = MAX(zs_down - dike_crest, 0.0)
-                h_diff      = MAX(zs_up   - zs_down,    0.0)
-                threshold   = (2.0/3.0) * zs_up
+            if (h1>0.0) then     
+                h_crest     = MAX(h1, 0.0)
+                h_crest_sub = MAX(h2, 0.0)
+                h_diff      = MAX(h1 - h2,    0.0)
+                threshold   = (2.0/3.0) * (h1+dike_crest)
                 epsilon     = 1.0e-1
 
-                if (h_down <= dike_crest .or. zs_down < threshold - epsilon) then
+                if (h2+dike_crest < threshold - epsilon) then
                     ! Free flow
-                    qq = 1.71 * h_crest**1.5
+                    qstruc = m_afvoercoeff * 1.71 * h_crest**1.5
 
-                else if (zs_down > threshold + epsilon) then
+                else if (h2+dike_crest > threshold + epsilon) then
                     ! Submerged flow
-                    qq = m_afvoercoeff * h_crest_sub * SQRT(2.0 * 9.81 * h_diff)
+                    qstruc = m_afvoercoeff * h_crest_sub * SQRT(2.0 * 9.81 * h_diff)
 
                 else
-                    ! Transition zone — blend free and submerged
-                    alpha_blend = (zs_down - (threshold - epsilon)) / (2.0 * epsilon)
-                    qq_free     = 1.71 * h_crest**1.5
+                    ! Transition zone â€” blend free and submerged
+                    alpha_blend = (h2+dike_crest - (threshold - epsilon)) / (2.0 * epsilon)
+                    qq_free     = m_afvoercoeff * 1.71 * h_crest**1.5
                     qq_sub      = m_afvoercoeff * h_crest_sub * SQRT(2.0 * 9.81 * h_diff)
-                    qq          = (1.0 - ABS(alpha_blend)) * qq_free + ABS(alpha_blend) * qq_sub
+                    qstruc          = (1.0 - ABS(alpha_blend)) * qq_free + ABS(alpha_blend) * qq_sub
+                end if
+            else if (hm0(nmu)> 0.0 .OR. hm0(nm) > 0.0) then
+             
+                if (idir == -1) then         ! zsnm is NaN â†’ use nmu as upstream
+                    zs_up   = zsnmu
+                    zs_down = zsnm
+                    hm01    = hm0(nmu)
+                    tm01    = sw_tp(nmu)
+                    wave_direction_deg = mean_wave_direction(nmu) ! NaN, but downstream so less critical
+                else
+                    zs_up   = zsnm
+                    zs_down = zsnmu
+                    hm01    = hm0(nm)
+                    tm01    = sw_tp(nm)
+                    wave_direction_deg = mean_wave_direction(nm)
                 end if
 
-                qstruc = idir * qq
+                Rc     = dike_crest - zs_up
+                h_up   = zs_up   - dike_crest   ! head above crest on upstream side (>0 = overflow)
+                h_down = zs_down - dike_crest   ! head above crest on downstream side
 
-            !
-            ! ---- OVERTOPPING: both sides below crest but waves present ----
-            !
-            else if (hm01 > 0.0 .and. Rc >= 0.0) then
+                if (Rc > 2.0 * hm01) then
+                        cycle
+                end if                
 
+                !
+                ! ---- OVERTOPPING: both sides below crest but waves present ----
+                !
+                !else if (hm01 >= 0.0 .and. Rc > 0.0) then ! before it was if hm01>0 and Rc >0
+                !else if ((nm_has_waves .or. nmu_has_waves) .and. (hm01 > 0.0 .and. Rc > 0.0)) then
                 ! Wave parameters
                 Lm01              = g * tm01**2.0 / (2.0 * pi)
                 sm10              = hm01 / Lm01
-                alpha             = 0.523599   ! 30 degree slope — TODO: make parameter
+                alpha             = 0.523599   ! 30 degree slope â€” TODO: make parameter
                 breaker_parameter = TAN(alpha) / SQRT(sm10)
 
-                ! Roughness factor
+                !    ! Roughness factor
                 gamma_f    = merge(1.15 * SQRT(hm01), 1.0, hm01 < 0.75)
-                gamma_b    = 1.0   ! no berm — TODO
-                gamma_nu   = 1.0   ! no storm wall — TODO
-                gamma_star = 1.0   ! no bullnose — TODO
+                gamma_b    = 1.0   ! no berm â€” TODO
+                gamma_nu   = 1.0   ! no storm wall â€” TODO
+                gamma_star = 1.0   ! no bullnose â€” TODO
 
                 ! Obliquity factor
                 angle_dike_wave = MOD(wave_direction_deg - dike_normal_deg + 180.0, 360.0) - 180.0
                 abs_angle       = ABS(angle_dike_wave)
-
                 if (abs_angle > 90.0) then
-                    write(logstr,'(a,f8.1,a,f10.1,a,f10.1,a,f10.1,a,f10.1)') &
-                        'WARNING: waves behind dike, angle=', angle_dike_wave, &
-                        ' at (nm): ', z_xz(nm), ',', z_yz(nm), &
-                        ' (nmu): ', z_xz(nmu), ',', z_yz(nmu)
-                    call write_log(logstr, 1)
-                    gamma_beta = 0.0
+                      cycle ! waves behind dike â€” no overtopping  
                 else if (abs_angle >= 80.0) then
                     gamma_beta = 0.736
                 else
                     gamma_beta = 1.0 - 0.0033 * abs_angle
                 end if
 
-                ! Overtopping discharge (EurOtop 2018)
+                !Overtopping discharge (EurOtop 2018)
                 if (breaker_parameter <= 5.0 .and. sm10 <= 0.01) then
-                    !
-                    ! Shallow foreshore — Eq. 5.15
-                    !
-                    qstruc = 10.0**(-0.79) * SQRT(g * hm01**3.0) * &
-                             EXP(-Rc / (gamma_f * gamma_beta * hm01 * (0.33 + 0.022 * breaker_parameter)))
+                        !
+                        ! Shallow foreshore â€” Eq. 5.15
+                        !
+                       qstruc = 10.0**(-0.79) * SQRT(g * hm01**3.0) * &
+                                EXP(-Rc / (gamma_f * gamma_beta * hm01 * (0.33 + 0.022 * breaker_parameter)))
                 else
-                    !
-                    ! Normal overtopping — Eq. 5.10 and 5.11
-                    !
-                    q_overtopping = 0.023 * SQRT(g * hm01**3.0 / TAN(alpha)) * &
-                                    gamma_b * breaker_parameter * &
-                                    EXP(-(2.7 * Rc / (breaker_parameter * hm01 * gamma_b * gamma_f * gamma_beta * gamma_nu))**1.3)
-                    q_max  = 0.09 * SQRT(g * hm01**3.0) * &
-                             EXP(-(1.5 * Rc / (hm01 * gamma_f * gamma_beta * gamma_star))**1.3)
-                    qstruc = MIN(q_overtopping, q_max)
+                       !
+                       ! Normal overtopping â€” Eq. 5.10 and 5.11
+                       !
+                       q_overtopping = 0.023 * SQRT(g * hm01**3.0 / TAN(alpha)) * &
+                                       gamma_b * breaker_parameter * &
+                                       EXP(-(2.7 * Rc / (breaker_parameter * hm01 * gamma_b * gamma_f * gamma_beta * gamma_nu))**1.3)
+                       q_max  = 0.09 * SQRT(g * hm01**3.0) * &
+                                EXP(-(1.5 * Rc / (hm01 * gamma_f * gamma_beta * gamma_star))**1.3)
+                       qstruc = MIN(q_overtopping, q_max)
                 end if
 
-                qstruc = idir * qstruc
-
+                
+                    !if (ABS(qstruc)<1.0) then 
+                    !    cycle
+                    !end if
+                
+                    !if (abs(qstruc) > 0.01) then
+                    !    write(logstr,'(a,f12.4,a,f12.4,a,f12.4,a,f12.4)') &
+                    !        'WARNING: large qstruc=', qstruc, &
+                    !        ' h_crest=', h_crest, &
+                    !        ' zs(nm)=', zs(nm), &
+                    !        ' zs(nmu)=', zs(nmu)
+                    !    call write_log(logstr, 1)
+                    !    cycle
+                    !endif                                       
+                if (ABS(qstruc)>1.0) then 
+                       write(logstr,'(a,f12.4,a,f12.4,a,f12.4)') 'Overtopping q: ', qstruc, ' - up ', zs_up , ' - down', zs_down 
+                       call write_log(logstr, 1)  
+                end if
+                   
+                
+                    !write(logstr,'(a,i8,a,f12.4,a,f12.4)') 'nm: ', nm, ' - z_xz(nm) ', z_xz(nm), ' - z_yz(nm)', z_yz(nm)
+                    !call write_log(logstr, 1) 
+                    !write(logstr,'(a,i8,a,f12.4,a,f12.4)') 'nmu: ', nmu, ' - z_xz(nmu) ', z_xz(nmu), ' - z_yz(nmu)', z_yz(nmu)
+                    !call write_log(logstr, 1) 
             end if
                 
          case(3)

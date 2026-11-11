@@ -44,13 +44,20 @@ contains
    real*4 :: xsnk_neighbor_tmp_upright, ysnk_neighbor_tmp_upright
    real*4 :: xsnk_neighbor_tmp_upleft, ysnk_neighbor_tmp_upleft
    real*4 :: xsnk_neighbor_tmp_downright, ysnk_neighbor_tmp_downright
-   real*4 :: xsnk_neighbor_tmp_downleft, ysnk_neighbor_tmp_downleft
+   real*4 :: xsnk_neighbor_tmp_downleft, ysnk_neighbor_tmp_downleft, x_str, y_str
    !
    real*4 dummy, xsnk_tmp, ysnk_tmp, xsrc_tmp, ysrc_tmp
    !
-   integer isrc, itsrc, idrn, nm, m, n, stat, j, iref, nmq, npars
+   integer isrc, itsrc, idrn, nm, m, n, stat, j, iref, nmq, npars, ip,istruc
    integer nmq_right
    integer nmq_left, nmq_up, nmq_down, nmq_upright, nmq_upleft, nmq_downright, nmq_downleft
+   
+   real,    parameter :: target_length = 500.0
+   integer, parameter :: max_candidates = 10
+   ! Temporary arrays for sorting
+   real    :: dist_arr(nrstructures)
+   integer :: idx_arr(nrstructures)
+   
    !
    logical :: ok
    !
@@ -62,7 +69,6 @@ contains
    ndrn  = 0
    ntsrc = 0
    itsrclast = 1
-   
    !
    if (srcfile(1:4) /= 'none') then
       !
@@ -70,6 +76,8 @@ contains
       !
       write(logstr,'(a)')'Info    : reading discharges'
       call write_log(logstr, 0)
+      
+      
       !
       ok = check_file_exists(srcfile, 'River input locations src file', .true.)      
       !
@@ -456,6 +464,8 @@ contains
          !
       enddo
       !
+      
+      
       deallocate(xsrc)
       deallocate(ysrc)
       deallocate(xsnk)
@@ -473,6 +483,32 @@ contains
       !
    endif
    !
+   
+   !
+   ! Find per drainage point the closest structure points with total length >= 500m
+   !
+   
+   do idrn = 1, ndrn
+
+        do istruc = 1, nrstructures
+            ip    = structure_uv_index(istruc)
+            nm    = uv_index_z_nm(ip)
+            x_str = z_xz(nm)
+            y_str = z_yz(nm)
+            dist_arr(istruc) = SQRT((xsnk_tmp - x_str)**2 + (ysnk_tmp - y_str)**2)
+            idx_arr(istruc)  = istruc
+            write(logstr,'(a,i4,a,i4,a,f12.4,a,f12.4)') &
+                                        'Drainage: ', idrn, &
+                                        ' - structure: ', ip, &
+                                        ' - x_str: ', x_str, ' - y_str: ', y_str
+            call write_log(logstr, 1)
+        enddo
+       !
+        
+   enddo
+   
+   
+   
    end subroutine
    !
    !
@@ -1515,13 +1551,13 @@ contains
                         else if (h_down <= breach_level_gather(idrn) .or. h_down < threshold - epsilon) then
                             ! Free flow - either downstream below crest, or below submergence threshold
                             qq = 1.71 * breach_width(idrn)  * h_breach**1.5
-                            write(logstr,'(a,f12.4,a,f12.4)') 'FREE FLOW -qq:', qq* smooth_sign , ' - sea water level:', zs(nmin)
-                            call write_log(logstr,0)
+                            !write(logstr,'(a,f12.4,a,f12.4)') 'FREE FLOW -qq:', qq* smooth_sign , ' - sea water level:', zs(nmin)
+                            !call write_log(logstr,0)
                         else if (h_down > threshold + epsilon) then
                             ! Submerged flow
                             qq = m_afvoercoeff * breach_width(idrn)  * h_breach_sub * sqrt(2.0 * 9.81 * h_diff)
-                            write(logstr,'(a,f12.4,a,f12.4)') 'SUBMERGED FLOW -qq:', qq* smooth_sign , ' - sea water level:', zs(nmin)
-                            call write_log(logstr,0)    
+                            !write(logstr,'(a,f12.4,a,f12.4)') 'SUBMERGED FLOW -qq:', qq* smooth_sign , ' - sea water level:', zs(nmin)
+                            !call write_log(logstr,0)    
                         else
                             ! Transition zone
                             alpha = (h_down - (threshold - epsilon)) / (2.0 * epsilon)
@@ -1926,6 +1962,11 @@ contains
                                         N_ow  = dtwave / tm01 * Pov
                                         D_step = N_ow * (u**2 - uc_cumbelas**2)
                                         breach_initial_duration(idrn) = breach_initial_duration(idrn) + D_step
+                                        write(logstr,'(a,f12.4,a,f12.4,a,i4,a,f12.4)') &
+                                        'Damage because of overtopping AT t: ', t, &
+                                        ' - D: ', breach_initial_duration(idrn), &
+                                        ' - Breach ID: ', idrn, ' - N_ow check: ', N_ow
+                                        call write_log(logstr, 1)
                                     end if
                                 end if
 
@@ -1935,11 +1976,17 @@ contains
 
                         ! ---- OVERFLOW (always, when Rc < 0) ----
                         if (Rc < 0) then
-                            u = 0.6 * SQRT(2.0 * 9.81 * ABS(Rc))
-                            if (u > uc_cumbelas) then
-                                D_step = dt * (u**2 - uc_cumbelas**2)
-                                breach_initial_duration(idrn) = breach_initial_duration(idrn) + D_step
-                            end if
+                            !u = 0.6 * SQRT(2.0 * 9.81 * ABS(Rc))
+                            !if (u > uc_cumbelas) then
+                            !    D_step = dt * (u**2 - uc_cumbelas**2)
+                            !    breach_initial_duration(idrn) = breach_initial_duration(idrn) + D_step
+                            !end if
+                            write(logstr,'(a,f12.4,a,f12.4,a,i4,a,f12.4)') &
+                                    'BREACH STARTING because of overflow AT t: ', t, &
+                                    ' - D: ', breach_initial_duration(idrn), &
+                                    ' - Breach ID: ', idrn, ' - Rc: ', Rc
+                            call write_log(logstr, 1)
+                            breach_started(idrn) = t
                         end if
 
                         ! ---- CHECK BREACH THRESHOLD ----
@@ -1953,7 +2000,7 @@ contains
                                 write(logstr,'(a,f12.4,a,f12.4,a,i4,a,f12.4)') &
                                     'BREACH STARTING because of overtopping AT t: ', t, &
                                     ' - D: ', breach_initial_duration(idrn), &
-                                    ' - Breach ID: ', idrn, ' - dt check: ', dt
+                                    ' - Breach ID: ', idrn, ' - N_ow check: ', N_ow
                             end if
                             call write_log(logstr, 1)
                             breach_started(idrn) = t
@@ -2031,46 +2078,58 @@ contains
                   !
                   
                   if (breach_started(idrn)> 0.0) then
-                      !write(logstr,'(a,f12.4,a,f12.4,a,f12.4)') ' -- breach_level_gather(idrn): ', breach_level_gather(idrn), ' - zs(nmin): ', zs(nmin), ' - zs(nmout): ', zs(nmout)
-                      !call write_log(logstr, 1) 
-                      if (breach_level_gather(idrn) > MAX(zs(nmin), zs(nmout))) then
-                            !
-                            ! Dike crest higher than out- and inside water level, so no flow
-                            !
+                        dh = zs(nmin) - zs_polder   ! signed, negative = return flow
+                        h_up = max(zs(nmin), zs_polder)   ! upstream level
+                        h_down = min(zs(nmin), zs_polder) ! downstream level
+                        !end if
+                                               
+                        ! h_breach based on upstream head (always positive), no flow if h_up < breach_level
+                        h_breach = max(h_up - breach_level_gather(idrn), 0.0)
+                        h_breach_sub = max(h_down - breach_level_gather(idrn), 0.0)
+
+                        ! submergence ratio determines free vs submerged
+                        h_diff = max(h_up - h_down, 0.0)  ! always >= 0
+                        
+                        threshold = (2.0/3.0) * h_up
+                        epsilon = MAX(abs(h_up)*0.01,1e-1)  !
+                        smooth_sign = dh / (abs(dh) + epsilon)
+                            
+                        if (h_breach == 0.0) then
                             qq = 0.0
-                      elseif (min(zs(nmin),zs(nmout)) > (2.0/3.0)*max(zs(nmin),zs(nmout))) then
-                            !
-                            ! Fully submerged flow
-                            !
-                            h_breach = max(min(zs(nmin),zs(nmout))- breach_level_gather(idrn), 0.0)
-				            qq = m_afvoercoeff * breach_width(idrn)  * h_breach * sqrt(2.0 * 9.81 * (max(MAX(zs(nmin), zs(nmout))-MIN(zs(nmin), zs(nmout)),0.0))) 
-                            if (zs(nmout)>zs(nmin)) then
-                                qq = -qq ! return flow
-                            end if
-                      else
-                            !
-                            ! Free flow
-                            !
-                            h_breach = max(max(zs(nmin),zs(nmout))- breach_level_gather(idrn), 0.0)
-                            qq = 1.71 * breach_width(idrn)* (h_breach)**1.5 
-                            if (zs(nmout)>zs(nmin)) then
-                              qq = -qq ! return flow
-                            end if
-                      endif
-                  else
-                      !
-                      ! No discharge through dike if t<tbreach 
-			          !
-                      qq = 0.0 
-                  endif      
+                        else if (h_down <= breach_level_gather(idrn) .or. h_down < threshold - epsilon) then
+                            ! Free flow - either downstream below crest, or below submergence threshold
+                            qq = 1.71 * breach_width(idrn)  * h_breach**1.5
+                            !write(logstr,'(a,f12.4,a,f12.4)') 'FREE FLOW -qq:', qq* smooth_sign , ' - sea water level:', zs(nmin)
+                            !call write_log(logstr,0)
+                        else if (h_down > threshold + epsilon) then
+                            ! Submerged flow
+                            qq = m_afvoercoeff * breach_width(idrn)  * h_breach_sub * sqrt(2.0 * 9.81 * h_diff)
+                            !write(logstr,'(a,f12.4,a,f12.4)') 'SUBMERGED FLOW -qq:', qq* smooth_sign , ' - sea water level:', zs(nmin)
+                            !call write_log(logstr,0)    
+                        else
+                            ! Transition zone
+                            alpha = (h_down - (threshold - epsilon)) / (2.0 * epsilon)
+                            qq_free = 1.71 * breach_width(idrn)  * h_breach**1.5
+                            qq_sub  = m_afvoercoeff * breach_width(idrn)  * h_breach_sub * sqrt(2.0 * 9.81 * h_diff)
+                            qq = (1.0 - alpha) * qq_free + alpha * qq_sub
+                        end if
+                            
+                        qq = qq * smooth_sign 
+                        
+                    else
+                        !
+                        ! No discharge through dike if t<tbreach 
+			            !
+                        qq = 0.0 
+                    endif     
                    ! ---- write discharge to log ----    
-            end select
+                  end select
 
             !
             ! Add some relaxation
             ! structure_relax in seconds => gives ratio between new and old discharge (default 10s)
             !   
-            qq = 1.0 / (structure_relax / dt) * qq + (1.0 - (1.0 / (structure_relax / dt))) * -qtsrc(jin)
+            qq = 1.0 / (structure_relax/dt) * qq + (1.0 - (1.0 / (structure_relax/dt))) * -qtsrc(jin)
             
             !write(logstr,'(a,f12.1,a,f12.1)')' -- relax qq: ', qq,' with structure_relax: ',structure_relax
             !call write_log(logstr, 0)   
