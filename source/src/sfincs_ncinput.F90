@@ -27,18 +27,19 @@ module sfincs_ncinput
    !
    !   open_netcdf_quadtree_file(ncfile, nrcells)
    !     Open a quadtree-format netCDF input file and return its number of cells.
-   !     Called from: open_netcdf_quadtree_variable (sfincs_ncinput),
-   !       read_netcdf_quadtree_integer (sfincs_ncinput)
+   !     Called from: open_netcdf_quadtree_variable (sfincs_ncinput)
    !
    !   open_netcdf_quadtree_variable(ncfile, varname)
    !     Open a quadtree-format netCDF input file, check its number of cells and look up a
    !     variable in it.
-   !     Called from: read_netcdf_quadtree_values (sfincs_ncinput)
+   !     Called from: read_netcdf_quadtree_values (sfincs_ncinput),
+   !       read_netcdf_quadtree_integer (sfincs_ncinput)
    !
    !   read_netcdf_quadtree_values(ncfile, varname, nlayers, values)
    !     Read a real*4 variable (1D, or 2D with layers) on all quadtree cells, without mapping.
    !     Called from: read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
    !       read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput),
+   !       initialize_vegetation (sfincs_vegetation),
    !       read_netcdf_quadtree_to_snapwave (snapwave_ncinput)
    !
    !   read_netcdf_quadtree_to_sfincs(ncfile, varname, var)
@@ -48,8 +49,7 @@ module sfincs_ncinput
    !       initialize_storage_volume (sfincs_domain),
    !       initialize_bucket_model (sfincs_infiltration),
    !       initialize_infiltration_r2d (sfincs_infiltration),
-   !       read_infiltration_field (sfincs_infiltration),
-   !       initialize_vegetation (sfincs_vegetation)
+   !       read_infiltration_field (sfincs_infiltration)
    !
    !   read_netcdf_quadtree_to_sfincs_real8(ncfile, varname, var)
    !     Read a real*8 cell variable from a quadtree netCDF file and map it to the active
@@ -57,8 +57,7 @@ module sfincs_ncinput
    !     Called from: set_initial_conditions (sfincs_initial_conditions)
    !
    !   read_netcdf_quadtree_integer(ncfile, varname, var)
-   !     Read an integer cell variable from a quadtree netCDF file and map it to the active
-   !     SFINCS cells.
+   !     Read an integer variable on all quadtree cells, without mapping.
    !     Called from: initialize_vegetation (sfincs_vegetation)
    !
    !   read_netcdf_flag_meanings(ncfile, varname, flag_values, flag_meanings, nflags)
@@ -453,8 +452,7 @@ module sfincs_ncinput
    ! Output:
    !   nrcells : number of cells in the file (dimension mesh2d_nFaces)
    !
-   ! Called from: open_netcdf_quadtree_variable (sfincs_ncinput),
-   !   read_netcdf_quadtree_integer (sfincs_ncinput)
+   ! Called from: open_netcdf_quadtree_variable (sfincs_ncinput)
    !
    use netcdf
    use sfincs_error
@@ -496,7 +494,8 @@ module sfincs_ncinput
       !   ncfile  : name of the netCDF file
       !   varname : name of the variable in the file
       !
-      ! Called from: read_netcdf_quadtree_values (sfincs_ncinput)
+      ! Called from: read_netcdf_quadtree_values (sfincs_ncinput),
+      !   read_netcdf_quadtree_integer (sfincs_ncinput)
       !
       use netcdf
       use sfincs_error
@@ -552,6 +551,7 @@ module sfincs_ncinput
       !
       ! Called from: read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
       !   read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput),
+      !   initialize_vegetation (sfincs_vegetation),
       !   read_netcdf_quadtree_to_snapwave (snapwave_ncinput)
       !
       use netcdf
@@ -651,8 +651,7 @@ module sfincs_ncinput
       !   initialize_storage_volume (sfincs_domain),
       !   initialize_bucket_model (sfincs_infiltration),
       !   initialize_infiltration_r2d (sfincs_infiltration),
-      !   read_infiltration_field (sfincs_infiltration),
-      !   initialize_vegetation (sfincs_vegetation)
+      !   read_infiltration_field (sfincs_infiltration)
       !
       ! For instance: storage_volume.nc, vol, storage_volume
       !
@@ -741,62 +740,35 @@ module sfincs_ncinput
    !
    !
    subroutine read_netcdf_quadtree_integer(ncfile, varname, var)
-   ! Read a 1D integer variable from a quadtree NetCDF file and map to SFINCS active cells
-   !
-   ! Input:
-   !   ncfile  : name of the netCDF file
-   !   varname : name of the variable in the file
-   !
-   ! Input/output:
-   !   var     : values in the active SFINCS cells
-   !
-   ! Called from: initialize_vegetation (sfincs_vegetation)
-   !
-   use netcdf
-   use sfincs_data
-   use quadtree
-   !
-   implicit none
-   !
-   integer :: nm, ip, nrcells, status
-   !
-   character*256 :: ncfile
-   character*256 :: varname
-   !
-   integer, dimension(np), intent(inout) :: var
-   !
-   integer, dimension(:), allocatable :: vartmp
-   !
-   call open_netcdf_quadtree_file(ncfile, nrcells)
-   !
-   if (nrcells /= quadtree_nr_points) then
-      write(logstr,*)'Error    : netcdf input file ',trim(ncfile),' contains: ',nrcells, &
-          ' input points, while expected is: ',quadtree_nr_points,' as in sfincs.nc quadtree grid'
-      call stop_sfincs(trim(logstr), 1)
-   endif
-   !
-   status = nf90_inq_varid(net_file_generic%ncid, varname, net_file_generic%gen_varid)
-   !
-   if (status /= nf90_noerr) then
-       write(logstr,'(a,a,a,a,a)')'Error    : netcdf input file ',trim(ncfile), &
-           ' does not contain needed variable: ',trim(varname),' !'
-       call stop_sfincs(trim(logstr), 1)
-   endif
-   !
-   allocate(vartmp(nrcells))
-   !
-   NF90(nf90_get_var(net_file_generic%ncid, net_file_generic%gen_varid, vartmp(:)))
-   !
-   do ip = 1, quadtree_nr_points
-      nm = index_sfincs_in_quadtree(ip)
-      if (nm > 0) var(nm) = vartmp(ip)
-   enddo
-   !
-   deallocate(vartmp)
-   !
-   NF90(nf90_close(net_file_generic%ncid))
-   !
-   end subroutine
+      !
+      ! Read a 1D integer variable on all quadtree cells from a quadtree netCDF file, without
+      ! mapping to a model mesh.
+      !
+      ! Input:
+      !   ncfile  : name of the netCDF file
+      !   varname : name of the variable in the file
+      !
+      ! Output:
+      !   var     : values on all quadtree cells
+      !
+      ! Called from: initialize_vegetation (sfincs_vegetation)
+      !
+      use netcdf
+      use quadtree
+      !
+      implicit none
+      !
+      character*256, intent(in)                          :: ncfile
+      character*256, intent(in)                          :: varname
+      integer, dimension(quadtree_nr_points), intent(out) :: var
+      !
+      call open_netcdf_quadtree_variable(ncfile, varname)
+      !
+      NF90(nf90_get_var(net_file_generic%ncid, net_file_generic%gen_varid, var))
+      !
+      NF90(nf90_close(net_file_generic%ncid))
+      !
+   end subroutine read_netcdf_quadtree_integer
 
 
    subroutine read_netcdf_flag_meanings(ncfile, varname, flag_values, flag_meanings, nflags)

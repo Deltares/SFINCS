@@ -57,6 +57,7 @@ contains
     !
     use sfincs_data
     use sfincs_ncinput
+    use quadtree
     !
     implicit none
     !
@@ -97,27 +98,25 @@ contains
                 call stop_sfincs('Error ! vegetation_vertical_segments exceeds 64, check vegfile !', 1)
             endif
             !
-            allocate(vegetation_stems_cd(np, vegetation_vertical_segments))
-            allocate(vegetation_stems_height(np, vegetation_vertical_segments))
-            allocate(vegetation_stems_diameter(np, vegetation_vertical_segments))
-            allocate(vegetation_stems_density(np, vegetation_vertical_segments))
+            ! Vegetation is stored on all quadtree cells (not only the active SFINCS cells),
+            ! so that SnapWave can map it to its own nodes
             !
-            vegetation_stems_cd          = 0.0
-            vegetation_stems_height = 0.0
-            vegetation_stems_diameter  = 0.0
-            vegetation_stems_density = 0.0
+            allocate(vegetation_stems_cd(quadtree_nr_points, vegetation_vertical_segments))
+            allocate(vegetation_stems_height(quadtree_nr_points, vegetation_vertical_segments))
+            allocate(vegetation_stems_diameter(quadtree_nr_points, vegetation_vertical_segments))
+            allocate(vegetation_stems_density(quadtree_nr_points, vegetation_vertical_segments))
             !
             varname = 'snapwave_veg_Cd'
-            call read_netcdf_quadtree_to_sfincs(veggiefile, varname, vegetation_stems_cd)
+            call read_netcdf_quadtree_values(veggiefile, varname, vegetation_vertical_segments, vegetation_stems_cd)
             !
             varname = 'snapwave_veg_ah'
-            call read_netcdf_quadtree_to_sfincs(veggiefile, varname, vegetation_stems_height)
+            call read_netcdf_quadtree_values(veggiefile, varname, vegetation_vertical_segments, vegetation_stems_height)
             !
             varname = 'snapwave_veg_bstems'
-            call read_netcdf_quadtree_to_sfincs(veggiefile, varname, vegetation_stems_diameter)
+            call read_netcdf_quadtree_values(veggiefile, varname, vegetation_vertical_segments, vegetation_stems_diameter)
             !
             varname = 'snapwave_veg_Nstems'
-            call read_netcdf_quadtree_to_sfincs(veggiefile, varname, vegetation_stems_density)
+            call read_netcdf_quadtree_values(veggiefile, varname, vegetation_vertical_segments, vegetation_stems_density)
             !
         else
             !
@@ -138,9 +137,9 @@ contains
             write(logstr,'(a,i0,a)')'Info    : found ',nflags,' vegetation type(s) in NetCDF flag attributes'
             call write_log(logstr, 0)
             !
-            ! Read integer vegetation_type per active cell
+            ! Read integer vegetation_type on all quadtree cells
             !
-            allocate(vegetation_type_index(np))
+            allocate(vegetation_type_index(quadtree_nr_points))
             vegetation_type_index = 0
             call read_netcdf_quadtree_integer(veggiefile, varname, vegetation_type_index)
             !
@@ -151,10 +150,10 @@ contains
             !
             vegetation_vertical_segments = max_layers
             !
-            allocate(vegetation_stems_cd(np, vegetation_vertical_segments))
-            allocate(vegetation_stems_height(np, vegetation_vertical_segments))
-            allocate(vegetation_stems_diameter(np, vegetation_vertical_segments))
-            allocate(vegetation_stems_density(np, vegetation_vertical_segments))
+            allocate(vegetation_stems_cd(quadtree_nr_points, vegetation_vertical_segments))
+            allocate(vegetation_stems_height(quadtree_nr_points, vegetation_vertical_segments))
+            allocate(vegetation_stems_diameter(quadtree_nr_points, vegetation_vertical_segments))
+            allocate(vegetation_stems_density(quadtree_nr_points, vegetation_vertical_segments))
             !
             vegetation_stems_cd          = 0.0
             vegetation_stems_height = 0.0
@@ -173,7 +172,7 @@ contains
             !
             ! FIXME - parallelisation possible?
             !
-            do nm = 1, np
+            do nm = 1, quadtree_nr_points
                 type_idx = vegetation_type_index(nm)
                 if (type_idx == 0) cycle   ! type 0 = no vegetation
                 !
