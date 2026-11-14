@@ -246,7 +246,7 @@ contains
                                          igwaves, kwav_ig, cg_ig,H_ig,ctheta_ig,Hmx_ig, ee_ig,fw_ig, &
                                          beta, srcig, alphaig, Dw_ig, Df_ig, &
                                          vegetation, no_secveg, veg_ah, veg_bstems, veg_Nstems, veg_Cd, Dveg, &
-                                         zb, nwav, ig_opt, alpha_ig, gamma_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig)
+                                         zb, nwav, ig_opt, alpha_ig, gamma_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, relax_factor_srcig, coldnode_dissipation)
       !
       call timer(t3)
       !
@@ -273,7 +273,7 @@ contains
                                          igwaves,kwav_ig, cg_ig,H_ig,ctheta_ig,Hmx_ig, ee_ig,fw_ig, &
                                          betamean, srcig, alphaig, Dw_ig, Df_ig, &       
                                          vegetation, no_secveg, veg_ah, veg_bstems, veg_Nstems, veg_Cd, Dveg, &
-                                         zb, nwav, ig_opt, alfa_ig, gamma_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig)
+                                         zb, nwav, ig_opt, alfa_ig, gamma_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, relax_factor_srcig, coldnode_dissipation)
    !
    ! Solve the stationary 2D wave energy (and wave action) balance by sweeping over the
    ! nodes.
@@ -341,8 +341,10 @@ contains
    !   alphaigfac          : factor on the infragravity shoaling source term
    !   shinc2ig            : fraction of the infragravity source term that is taken from the
    !                         incident waves
-   !   iterative_srcig     : compute the infragravity source term implicitly within the
-   !                         iterations
+   !   relax_factor_srcig  : under-relaxation factor for the infragravity source coefficient
+   !                         (1.0 disables)
+   !   coldnode_dissipation : also evaluate the dissipation terms of a cold node from the inflow
+   !                         estimate (experimental, see Step 3)
    !
    ! Input/output:
    !   inner               : mask of the inner nodes (not on a boundary)
@@ -379,7 +381,7 @@ contains
    ! Called from: compute_wave_field (snapwave_solver)
    !
    use snapwave_windsource
-   use snapwave_infragravity, only: determine_infragravity_source_sink_term
+   use snapwave_infragravity, only: precompute_infragravity_source_factors, compute_infragravity_source_coefficient
    use snapwave_vegetation, only: vegatt, momeqveg, swvegnonlin
    use hpsort_eps, only: hpsort_eps_epw
    !
@@ -398,7 +400,8 @@ contains
    logical, dimension(no_nodes), intent(inout)      :: inner                  ! mask of inner grid points (not on boundary)
    logical, intent(in)                              :: wind                   ! logical wind on/off
    logical, intent(in)                              :: igwaves                ! logical IG waves on/off
-   logical, intent(in)                              :: iterative_srcig        ! option whether IG source/sink term should be calculated implicitly (iterative_srcig = 1), or just a priori based on effectively incident wave energy from previous timestep only (iterative_srcig=0, explicitly, bit faster)
+   real*4, intent(in)                               :: relax_factor_srcig     ! underrelaxation factor for the IG source coefficient srcig_coef (set to 1.0 to disable)
+   logical, intent(in)                              :: coldnode_dissipation   ! also evaluate the dissipation terms of a cold node from the inflow estimate (experimental)
    integer, dimension(no_nodes),intent(in)          :: neumannconnected       ! number of neumann boundary point if connected to inner point
    real*4, dimension(no_nodes), intent(in)          :: depth                  ! water depth
    real*4, dimension(no_nodes), intent(in)          :: zb                     ! actual bed level
@@ -474,7 +477,6 @@ contains
    integer, dimension(:), allocatable         :: ok_ig                  ! mask for fully iterated IG points
    integer, dimension(:), allocatable         :: nofreeze               ! 1 if the node may not be flagged as converged yet (cold, or DoverE still relaxing)
    integer                                    :: nnofreeze              ! number of nodes held back from the convergence flag
-   real*4                                     :: ek_nosink              ! estimate of the incident energy of the node from its inflow and the lagged DoverE [J/m2]
    real*4                                     :: dovere_target          ! unrelaxed dissipation ratio of the node [1/s]
    real*4                                     :: dtheta                 ! directional resolution
    real*4                                     :: eemax                  ! maximum wave energy density   
@@ -493,7 +495,21 @@ contains
    real*4, dimension(:,:), allocatable        :: srcig_local            ! Energy source/sink term because of IG wave energy transfer from incident waves
    real*4, dimension(:,:), allocatable        :: beta_local             ! Local bed slope based on bed level per direction      
    real*4, dimension(:,:), allocatable        :: alphaig_local          ! Local infragravity wave shoaling parameter alpha
-   real*4, dimension(:,:), allocatable        :: depthprev              ! water depth at upwind intersection point per direction     
+   real*4, dimension(:,:), allocatable        :: srcig_coef             ! IG source coefficient: total energy transfer from incident to IG waves per direction and node, under-relaxed [W/m2]
+   real*4, dimension(:,:), allocatable        :: alphaig_fac1           ! precomputed bed slope factor exp(-beta3 * beta) of alphaig
+   real*4, dimension(:,:), allocatable        :: alphaig_fac2           ! precomputed bed slope factor beta1 / sqrt(beta) of alphaig
+   real*4, dimension(:,:), allocatable        :: gamma_fac_br_transition ! precomputed bed slope dependent gamma_fac_br
+   real*4, dimension(:,:), allocatable        :: srcig_geomfac          ! precomputed alphaigfac * cg_ig,upwind / (depth,upwind * ds) [1/s]
+   real*4, dimension(:,:), allocatable        :: shoalfac               ! precomputed cg_ig,upwind / cg_ig * (2 n - 0.5)
+   real*4, dimension(:,:), allocatable        :: oneoverdepthprev       ! precomputed inverse water depth at upwind intersection point [1/m]
+   real*4, dimension(:), allocatable          :: nfac                   ! precomputed 2 n - 0.5 per node
+   real*4, dimension(:), allocatable          :: srcig_coef_new         ! IG source coefficient of the current node before under-relaxation [W/m2]
+   real*4, dimension(:), allocatable          :: srcig_sink             ! implicit IG sink coefficient shinc2ig * srcig_coef / E in the incident wave balance [1/s]
+   real*4                                     :: ek_nosink              ! estimate of the incident energy of the node without the IG sink [J/m2]
+   real*4                                     :: ek_norm                ! incident energy used to normalise the implicit IG sink [J/m2]
+   real*4                                     :: hk_norm                ! incident wave height belonging to ek_norm [m]
+   logical                                    :: coldnode               ! lagged energy of the node negligible compared to its inflow (first call, arriving wave front)
+   real*4                                     :: hk_diss                ! incident wave height used for the dissipation terms [m]
    real*4, dimension(:), allocatable          :: dee                    ! difference with energy previous iteration
    real*4, dimension(:), allocatable          :: eeprev, cgprev         ! energy density and group velocity at upwind intersection point
    real*4, dimension(:), allocatable          :: eeprev_ig, cgprev_ig   ! energy density and group velocity at upwind intersection point
@@ -576,7 +592,15 @@ contains
       allocate(DoverE_ig(no_nodes)); DoverE_ig=0.0
       allocate(E_ig(no_nodes)); E_ig=waveps
       allocate(sigm_ig(no_nodes)); sigm_ig=0.0
-      allocate(depthprev(ntheta,no_nodes)); depthprev=0.0
+      allocate(srcig_coef(ntheta,no_nodes)); srcig_coef=0.0
+      allocate(alphaig_fac1(ntheta,no_nodes)); alphaig_fac1=0.0
+      allocate(alphaig_fac2(ntheta,no_nodes)); alphaig_fac2=0.0
+      allocate(gamma_fac_br_transition(ntheta,no_nodes)); gamma_fac_br_transition=0.0
+      allocate(srcig_geomfac(ntheta,no_nodes)); srcig_geomfac=0.0
+      allocate(shoalfac(ntheta,no_nodes)); shoalfac=0.0
+      allocate(oneoverdepthprev(ntheta,no_nodes)); oneoverdepthprev=0.0
+      allocate(nfac(no_nodes)); nfac=0.0
+      allocate(srcig_coef_new(ntheta)); srcig_coef_new=0.0
       allocate(beta_local(ntheta,no_nodes)); beta_local=0.0
       allocate(alphaig_local(ntheta,no_nodes)); alphaig_local=0.0
       allocate(eeold_ig(ntheta,no_nodes)); eeold_ig=0.0
@@ -594,6 +618,7 @@ contains
    allocate(diff(no_nodes)); diff=0.0
    allocate(ra(no_nodes)); ra=0.0
    allocate(srcig_local(ntheta,no_nodes)); srcig_local = 0.0
+   allocate(srcig_sink(ntheta)); srcig_sink = 0.0
    !
    ! Inverse of neumannconnected: for each inner node, the Neumann nodes connected to it
    ! (entries neu_start(k) to neu_start(k + 1) - 1 of neu_list). Used to update the Neumann
@@ -752,6 +777,17 @@ contains
       enddo
    enddo  
    !
+   if (igwaves) then
+      !
+      ! Precompute the parts of the IG source term that are constant during this solve
+      !
+      call precompute_infragravity_source_factors(inner, no_nodes, ntheta, w, ds, prev, cg_ig, nwav, depth, zb, &
+                                                  alphaigfac, gamma_fac_br, &
+                                                  beta_local, alphaig_fac1, alphaig_fac2, gamma_fac_br_transition, &
+                                                  srcig_geomfac, shoalfac, oneoverdepthprev, nfac)
+      !
+   endif
+   !
    ! Start iteration
    !
    do iter = 1, niter * 4
@@ -842,24 +878,6 @@ contains
          !
       endif
       !
-      ! Update IG source and sink terms
-      !
-      if (igwaves) then
-         !
-         ! Do this in each first sweep, or (in case of iterative_srcig) in every sweep 
-         !
-         if (sweep == 1 .or. iterative_srcig) then
-            !
-            ! Determining of IG source term as defined in Leijnse et al. 2024 
-            !      
-            call determine_infragravity_source_sink_term(inner, no_nodes, ntheta, w, ds, prev, dtheta, cg_ig, nwav, depth, zb, H, &
-                                                         ee, ee_ig, ig_opt, alphaigfac, &
-                                                         alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br)
-            !
-         endif
-         !
-      endif
-      !
       !  Loop over all points depending on sweep direction
       !
       do count = 1, no_nodes
@@ -874,9 +892,13 @@ contains
          !
          if (depth(k) <= hmin) then
             !
-            ee(:, k)    = 0.0
-            if (wind) aa(:, k) = 0.0
-            ee_ig(:, k) = 0.0
+            ee(:, k)          = 0.0
+            ee_ig(:, k)       = 0.0
+            srcig_local(:, k) = 0.0
+            !
+            if (wind)    aa(:, k)         = 0.0
+            if (igwaves) srcig_coef(:, k) = 0.0
+            !
             cycle
             !
          endif
@@ -941,17 +963,58 @@ contains
          !
          ! --- Step 3: Source and sink terms ------------------------------------------
          !
+         ! Estimate of the energy the node obtains in this sweep from the upwind inflow and the
+         ! lagged dissipation ratio, without the IG sink. The IG source coefficient below uses the
+         ! lagged Ek and Hk (exact at convergence), except at a cold node, where Ek is negligible
+         ! compared to this estimate (first SnapWave call, or a wave front that has not arrived
+         ! yet): there the estimate is used instead. Never active at convergence.
+         !
+         ! With coldnode_dissipation the dissipation terms of a cold node are evaluated from the
+         ! estimate as well, and DoverE is taken directly instead of under-relaxed. Otherwise the
+         ! first sweep runs without dissipation and overshoots in the surf zone, the huge
+         ! dissipation ratio of the next sweeps then collapses the energy to the waveps floor, and
+         ! the node is flagged as converged in that state. This collapse has always been present;
+         ! removing it changes the energy in the last wet cells of a beach (where the discrete
+         ! balance with Baldock breaking can hold wave heights well above the depth), hence it is
+         ! optional and off by default.
+         !
+         ek_nosink = 0.0
+         !
+         do itheta = 1, ntheta
+            !
+            ek_nosink = ek_nosink + (oneoverdt * ee(itheta, k) + cgprev(itheta) * eeprev(itheta) / ds(itheta, k)) &
+                                  / (oneoverdt + cg(k) / ds(itheta, k) + DoverE(k))
+            !
+         enddo
+         !
+         ek_nosink = ek_nosink * dtheta
+         coldnode  = Ek < 0.01 * ek_nosink
+         !
+         if (coldnode) then
+            ek_norm = ek_nosink
+            hk_norm = sqrt(8.0 * ek_norm / rho / g)
+         else
+            ek_norm = Ek
+            hk_norm = Hk
+         endif
+         !
+         if (coldnode .and. coldnode_dissipation) then
+            hk_diss = hk_norm
+         else
+            hk_diss = Hk
+         endif
+         !
          ! Bottom friction
          !
-         uorbi = 0.5 * sig(k) * Hk / sinhkh(k)
+         uorbi = 0.5 * sig(k) * hk_diss / sinhkh(k)
          Dfk   = 0.28 * rho * fw(k) * uorbi**3
          !
          ! Wave breaking (Baldock)
          ! First check if wave breaking could occur based on Baldock criterion (Hk > baldock_ratio * Hmx(k))
          !
-         if (Hk > baldock_ratio * Hmx(k)) then
+         if (hk_diss > baldock_ratio * Hmx(k)) then
             !
-            call baldock(rho, g, alfa, gamma, depth(k), Hk, 2 * pi / sig(k), baldock_exponent, Dwk, Hmx(k))
+            call baldock(rho, g, alfa, gamma, depth(k), hk_diss, 2 * pi / sig(k), baldock_exponent, Dwk, Hmx(k))
             !
          else
             !
@@ -966,7 +1029,7 @@ contains
          if (vegetation) then
             !
             call vegatt(sig(k), no_nodes, kwav(k), no_secveg, veg_ah(k, :), veg_bstems(k, :), &
-                        veg_Nstems(k, :), veg_Cd(k, :), depth(k), rho, g, Hk, Dvegk)
+                        veg_Nstems(k, :), veg_Cd(k, :), depth(k), rho, g, hk_diss, Dvegk)
             !
          else
             !
@@ -974,45 +1037,67 @@ contains
             !
          endif
          !
-         ! Estimate of the energy the node obtains in this sweep from its upwind inflow and the
-         ! lagged dissipation ratio. A node is cold when its lagged energy is negligible compared
-         ! to this estimate (first SnapWave call, or a wave front that has not arrived yet).
-         !
-         ek_nosink = 0.0
-         !
-         do itheta = 1, ntheta
-            !
-            ek_nosink = ek_nosink + (oneoverdt * ee(itheta, k) + cgprev(itheta) * eeprev(itheta) / ds(itheta, k)) &
-                                  / (oneoverdt + cg(k) / ds(itheta, k) + DoverE(k))
-            !
-         enddo
-         !
-         ek_nosink = ek_nosink * dtheta
-         !
-         ! Energy dissipation ratio (with under-relaxation)
-         !
-         dovere_target = (Dwk + Dfk + Dvegk) / max(Ek, 1.0e-6)
-         !
-         ! Do not let the node be flagged as converged while it is cold or while the relaxed
-         ! DoverE is still far from its target. The energy change of such a node is small
-         ! compared to the global maximum (the convergence measure), e.g. a shoreline node
+         ! Energy dissipation ratio (with under-relaxation; taken directly at a cold node with
+         ! coldnode_dissipation). Do not let the node be flagged as converged while it is cold or
+         ! while the relaxed DoverE is still far from its target. The energy change of such a node
+         ! is small compared to the global maximum (the convergence measure), e.g. a shoreline node
          ! that collapsed after the first-sweep overshoot, but its solution is not converged.
          !
-         if (E(k) < 0.01 * ek_nosink .or. abs(dovere_target - DoverE(k)) > 0.1 * max(dovere_target, DoverE(k))) then
+         if (coldnode .and. coldnode_dissipation) then
             !
+            DoverE(k)   = (Dwk + Dfk + Dvegk) / max(ek_norm, 1.0e-6)
             nofreeze(k) = 1
             !
          else
             !
-            nofreeze(k) = 0
+            dovere_target = (Dwk + Dfk + Dvegk) / max(Ek, 1.0e-6)
+            !
+            if (coldnode .or. abs(dovere_target - DoverE(k)) > 0.1 * max(dovere_target, DoverE(k))) then
+               !
+               nofreeze(k) = 1
+               !
+            else
+               !
+               nofreeze(k) = 0
+               !
+            endif
+            !
+            DoverE(k) = (1.0 - relax_factor_DoverE) * DoverE(k) + relax_factor_DoverE * dovere_target
             !
          endif
-         !
-         DoverE(k) = (1.0 - relax_factor_DoverE) * DoverE(k) + relax_factor_DoverE * dovere_target
          !
          Df(k)   = Dfk
          Dw(k)   = Dwk
          Dveg(k) = Dvegk
+         !
+         ! IG source coefficient (Leijnse et al., 2024), evaluated here with the upwind E, H and E_ig
+         ! already updated in this sweep, and under-relaxed like DoverE. Its sink in the incident wave
+         ! balance goes on the diagonal (srcig_sink, implicit in the new ee); the source in the IG
+         ! balance uses the solved incident energy of this node (srcig_local, Step 7).
+         !
+         if (igwaves) then
+            !
+            ! The local incident energy enters the IG source coefficient twice: in the relative
+            ! wave height gam (which switches the source off in the surf zone) and as the Picard
+            ! normalisation of the implicit sink. Both use ek_norm / hk_norm: the lagged values,
+            ! or at a cold node the estimate above (with the waveps floor gam would be halved,
+            ! which switches the source on inside the surf zone, and the sink / Ek ratio would
+            ! throttle the first sweep).
+            !
+            call compute_infragravity_source_coefficient(k, no_nodes, ntheta, w, prev, depth, E, H, E_ig, hk_norm, ig_opt, gamma, &
+                                                         alphaig_fac1, alphaig_fac2, gamma_fac_br_transition, &
+                                                         srcig_geomfac, shoalfac, oneoverdepthprev, nfac, &
+                                                         alphaig_local, srcig_coef_new)
+            !
+            if (iter == 1) then
+               srcig_coef(:, k) = srcig_coef_new(:)
+            else
+               srcig_coef(:, k) = (1.0 - relax_factor_srcig) * srcig_coef(:, k) + relax_factor_srcig * srcig_coef_new(:)
+            endif
+            !
+            srcig_sink(:) = shinc2ig * srcig_coef(:, k) / max(ek_norm, 1.0e-6)
+            !
+         endif
          !
          ! Wind source terms and action dissipation ratio DoverA (wind only)
          !
@@ -1042,15 +1127,14 @@ contains
          !
          do itheta = 1, ntheta
             !
-            R(itheta) = oneoverdt * ee(itheta, k) + cgprev(itheta) * eeprev(itheta) / ds(itheta, k) &
-                      - srcig_local(itheta, k) * shinc2ig
+            R(itheta) = oneoverdt * ee(itheta, k) + cgprev(itheta) * eeprev(itheta) / ds(itheta, k)
             !
          enddo
          !
          do itheta = 2, ntheta - 1
             !
             A(itheta) = -ctheta(itheta - 1, k) * oneover2dtheta
-            B(itheta) =  oneoverdt + cg(k) / ds(itheta, k) + DoverE(k)
+            B(itheta) =  oneoverdt + cg(k) / ds(itheta, k) + DoverE(k) + srcig_sink(itheta)
             C(itheta) =  ctheta(itheta + 1, k) * oneover2dtheta
             !
          enddo
@@ -1060,21 +1144,21 @@ contains
          !
          if (ctheta(1, k) < 0.0) then
             A(1) = 0.0
-            B(1) = oneoverdt - ctheta(1, k) / dtheta + cg(k) / ds(1, k) + DoverE(k)
+            B(1) = oneoverdt - ctheta(1, k) / dtheta + cg(k) / ds(1, k) + DoverE(k) + srcig_sink(1)
             C(1) = ctheta(2, k) / dtheta
          else
             A(1) = 0.0
-            B(1) = oneoverdt + cg(k) / ds(1, k) + DoverE(k)
+            B(1) = oneoverdt + cg(k) / ds(1, k) + DoverE(k) + srcig_sink(1)
             C(1) = 0.0
          endif
          !
          if (ctheta(ntheta, k) > 0.0) then
             A(ntheta) = -ctheta(ntheta - 1, k) / dtheta
-            B(ntheta) =  oneoverdt + ctheta(ntheta, k) / dtheta + cg(k) / ds(ntheta, k) + DoverE(k)
+            B(ntheta) =  oneoverdt + ctheta(ntheta, k) / dtheta + cg(k) / ds(ntheta, k) + DoverE(k) + srcig_sink(ntheta)
             C(ntheta) =  0.0
          else
             A(ntheta) = 0.0
-            B(ntheta) = oneoverdt + cg(k) / ds(ntheta, k) + DoverE(k)
+            B(ntheta) = oneoverdt + cg(k) / ds(ntheta, k) + DoverE(k) + srcig_sink(ntheta)
             C(ntheta) = 0.0
          endif
          !
@@ -1142,9 +1226,19 @@ contains
          !
          if (igwaves) then
             !
-            ! Update incident Hk from post-solve ee (needed for IG bottom friction)
+            ! Update incident Ek and Hk from the solved ee, and store them so that downwind nodes in
+            ! this sweep use the updated upwind incident energy in their IG source coefficient
             !
-            Hk     = sqrt(8.0 * sum(ee(:, k)) * dtheta / rho / g)
+            Ek   = sum(ee(:, k)) * dtheta
+            Hk   = sqrt(8.0 * Ek / rho / g)
+            E(k) = Ek
+            H(k) = Hk
+            !
+            ! IG source term per direction: total transfer srcig_coef distributed with the solved
+            ! directional distribution of the incident energy
+            !
+            srcig_local(:, k) = srcig_coef(:, k) * ee(:, k) / max(Ek, 1.0e-6)
+            !
             Dfk_ig = fw_ig(k) * 0.0361 * (9.81 / depth(k))**1.5 * Hk * Ek_ig
             !
             ! IG wave breaking (Baldock)
@@ -1203,8 +1297,14 @@ contains
             !
             ! Depth-limit IG energy
             !
-            depthlimfac = max(1.0, (sqrt(sum(ee_ig(:, k)) * dtheta / rhog8) / (gammax * depth(k)))**2)
+            Ek_ig       = sum(ee_ig(:, k)) * dtheta
+            depthlimfac = max(1.0, (sqrt(Ek_ig / rhog8) / (gammax * depth(k)))**2)
             ee_ig(:, k) = ee_ig(:, k) / depthlimfac
+            !
+            ! Store the solved IG energy so that downwind nodes in this sweep use it as upwind value
+            !
+            E_ig(k) = Ek_ig / depthlimfac
+            H_ig(k) = sqrt(8.0 * E_ig(k) / rho / g)
             !
          else
             !

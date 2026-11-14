@@ -35,15 +35,24 @@ module snapwave_infragravity
    !     spectrum.
    !     Called from: compute_herbers (snapwave_infragravity)
    !
-   !   determine_infragravity_source_sink_term(...)
-   !     Determine the infragravity source/sink term from the incident wave energy (Leijnse
-   !     et al., 2024).
+   !   precompute_infragravity_source_factors(...)
+   !     Precompute the parts of the infragravity source/sink term (Leijnse et al., 2024)
+   !     that are constant during one solve (bed slope, upwind depth and celerity factors).
    !     Called from: solve_energy_balance2Dstat (snapwave_solver)
    !
-   !   estimate_shoaling_parameter_alphaig(beta, gam, alphaig)
-   !     Estimate the infragravity shoaling parameter alphaig from the bed slope and
-   !     relative depth.
-   !     Called from: determine_infragravity_source_sink_term (snapwave_infragravity)
+   !   compute_infragravity_source_coefficient(...)
+   !     Compute the infragravity source coefficient of one node, per direction, from the
+   !     upwind incident and infragravity energy of the current sweep.
+   !     Called from: solve_energy_balance2Dstat (snapwave_solver)
+   !
+   !   alphaig_bed_slope_factors(beta, fac1, fac2)
+   !     Bed slope dependent factors of the shoaling parameter alphaig.
+   !     Called from: precompute_infragravity_source_factors (snapwave_infragravity)
+   !
+   !   alphaig_from_factors(fac1, fac2, gam)
+   !     Infragravity shoaling parameter alphaig from its bed slope factors and the relative
+   !     wave height.
+   !     Called from: compute_infragravity_source_coefficient (snapwave_infragravity)
    !
    ! ------------ Copyright notice SnapWave ------------
    !
@@ -77,10 +86,28 @@ module snapwave_infragravity
    !
 
     use sfincs_log
-    
-    !TL: Module to calculate IG boundary conditions at offshore boundary input points, following Herbers et al. (1994) 
+   !
+   ! Fit coefficients of the infragravity shoaling parameter alphaig (Leijnse et al., 2024)
+   !
+   real*4, parameter :: alphaig_beta1 = 0.016993
+   real*4, parameter :: alphaig_beta2 = 0.5
+   real*4, parameter :: alphaig_beta3 = 17.7104
+   real*4, parameter :: alphaig_beta4 = 1.0
+   real*4, parameter :: alphaig_beta5 = 0.7
+   real*4, parameter :: alphaig_beta6 = 0.11841
+   real*4, parameter :: alphaig_beta7 = 0.34037
+   !
+   ! Constants of the smooth transition of the infragravity source term to zero in the surf zone
+   ! (generalised Fermi-Dirac transfer functions with adjustable midpoint and width)
+   !
+   real*4, parameter :: srcig_transition_width_gam  = 0.005                     ! width of the transition in gam (Hinc / depth) [-]
+   real*4, parameter :: srcig_transition_width_beta = 0.002                     ! width of the transition in the bed slope beta [-]
+   real*4, parameter :: srcig_beta_limit_1          = 0.07                      ! bed slope above which the alphaig fit of Leijnse et al. (2024) is no longer valid [-]
+   real*4, parameter :: srcig_beta_limit_2          = srcig_beta_limit_1 - 0.02 ! midpoint of the transition of gamma_fac_br to 1.0 for steep slopes [-]
+    !
+    !TL: Module to calculate IG boundary conditions at offshore boundary input points, following Herbers et al. (1994)
     ! and based on implementations in Matlab (secordspec) and XBeach (waveparams.f90)
-    contains   
+    contains
    
     !-----------------------------Main subroutine----------------------------!
     
@@ -862,323 +889,365 @@ module snapwave_infragravity
    end subroutine tpDcalc
    !
    !
-   subroutine determine_infragravity_source_sink_term(inner, no_nodes, ntheta, w, ds, prev, dtheta, cg_ig, nwav, depth, zb, H, ee, ee_ig, ig_opt, alphaigfac, alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br)
-    !
-    ! Determining of IG source term as defined in Leijnse et al. 2024
-    !
-    ! inout: alphaig_local, srcig_local, beta_local
-    ! in: the rest
-    !
-    ! NOTE - This is based on the energy in the previous SnapWave timestep 'ee' and 'ee_ig', and waveheight 'H', which should therefore be made available.
-    !
-    ! Input:
-    !   inner         : mask of the inner nodes (not on a boundary)
-    !   no_nodes      : number of grid nodes
-    !   ntheta        : number of wave directions
-    !   w             : weights of the two upwind nodes, per direction and node
-    !   ds            : distance to the upwind point, per direction and node
-    !   prev          : indices of the two upwind nodes, per direction and node
-    !   dtheta        : directional resolution [rad]
-    !   cg_ig         : infragravity group velocity [m/s]
-    !   nwav          : ratio of group to phase velocity n [-]
-    !   depth         : water depth [m]
-    !   zb            : bed level [m]
-    !   H             : wave height [m]
-    !   ee            : wave energy density, per direction and node
-    !   ee_ig         : infragravity energy density, per direction and node
-    !   ig_opt        : infragravity wave option
-    !   alphaigfac    : factor on the infragravity shoaling source term
-    !   gamma         : breaker index gamma [-]
-    !   gamma_fac_br  : factor on gamma for the maximum incident wave height
-    !
-    ! Input/output:
-    !   alphaig_local : local infragravity shoaling parameter, per direction and node
-    !   beta_local    : local bed slope, per direction and node
-    !   srcig_local   : infragravity source/sink term, per direction and node
-    !
-    ! Called from: solve_energy_balance2Dstat (snapwave_solver)
-    !   
-    implicit none
-    !  
-    ! Incoming variables
-    !   
-    logical, dimension(no_nodes), intent(in)         :: inner           ! mask of inner grid points (not on boundary)    
-    integer, intent(in)                              :: no_nodes,ntheta ! number of grid points, number of directions  
-    real*4,  dimension(2,ntheta,no_nodes),intent(in) :: w               ! weights of upwind grid points, 2 per grid point and per wave direction
-    real*4, dimension(ntheta,no_nodes), intent(in)   :: ds              ! distance to interpolated upwind point, per grid point and direction   
-    integer, dimension(2,ntheta,no_nodes),intent(in) :: prev            ! two upwind grid points per grid point and wave direction    
-    real*4, dimension(no_nodes), intent(in)          :: cg_ig           ! group velocity
-    real*4, dimension(no_nodes), intent(in)          :: nwav            ! wave number n  
-    real*4, dimension(no_nodes), intent(in)          :: depth           ! water depth
-    real*4, dimension(no_nodes), intent(in)          :: zb              ! actual bed level       
-    real*4, dimension(no_nodes), intent(in)          :: H               ! wave height        
-    real*4, dimension(ntheta,no_nodes), intent(in)   :: ee              ! energy density
-    real*4, dimension(ntheta,no_nodes), intent(in)   :: ee_ig           ! energy density infragravity waves
-    integer, intent(in)                              :: ig_opt          ! option of IG wave settings (1 = default = conservative shoaling based dSxx and Baldock breaking)    
-    real*4, intent(in)                               :: alphaigfac      ! Multiplication factor for IG shoaling source/sink term, default = 1.0
-    real*4, intent(in)                               :: dtheta          ! directional resolution  
-    real*4, intent(in)                               :: gamma           ! coefficients in Baldock wave breaking dissipation    
-    real*4, intent(in)                               :: gamma_fac_br    ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point    
-    !
-    ! Inout variables
-    !
-    real*4, dimension(:,:), intent(inout)            :: alphaig_local   ! Local infragravity wave shoaling parameter alpha
-    real*4, dimension(:,:), intent(inout)            :: srcig_local     ! Energy source/sink term because of IG wave shoaling
-    real*4, dimension(ntheta,no_nodes), intent(inout):: beta_local      ! Local bed slope based on bed level per direction
-    !
-    ! Internal variables
-    !
-    integer                                          :: itheta          ! directional counter
-    integer                                          :: k               ! counters (k is grid index)
-    integer                                          :: k1,k2           ! upwind counters (k is grid index)
-    real*4                                           :: gam             ! local gamma (Hinc / depth ratio)
-    real*4, dimension(ntheta,no_nodes)               :: depthprev       ! water depth at upwind intersection point
-    real*4, dimension(no_nodes)                      :: Sxx             ! radiation Stress
-    real*4, dimension(ntheta)                        :: Sxxprev         ! radiation stress at upwind point
-    real*4, dimension(ntheta)                        :: Hprev           ! wave height at upwind point
-    real*4, dimension(ntheta)                        :: cgprev          ! group velocity at upwind point
-    real*4, dimension(ntheta)                        :: Eprev           ! Mean incident wave energy at upwind intersection point      
-    real*4, dimension(ntheta)                        :: Eprev_ig        ! Mean infragravity wave energy at upwind intersection point      
-    real*4, dimension(no_nodes)                      :: E_local         ! mean wave energy waves - just local               
-    real*4, dimension(no_nodes)                      :: E_ig_local      ! mean wave energy infragravity waves - just local    
-    real*4                                           :: dSxx            ! difference in Radiation stress
-    real*4                                           :: Sxx_cons        ! conservative estimate of radiation stress using conservative shoaling
-    real*4                                           :: transition_factor ! Transition factor for letting srcig go to zero smoothly, around gamma*gamma_fac_br
-    real*4                                           :: transition_factor_width_1 ! Width factor of generalized (FermiDirac style) transfer function with adjustable midpoint and width
-    real*4                                           :: transition_factor_width_2 ! Width factor of generalized (FermiDirac style) transfer function with adjustable midpoint and width    
-    real*4                                           :: gamma_fac_br_transition ! Transitioned version of gamma_fac_br, so that for steep slopes it remains 1.0
-    real*4                                           :: beta_limit_1    ! Cut-off beta_local for end of validity alphaig formulation of Leijnse et al. 2024
-    real*4                                           :: beta_limit_2    ! Beta_local limit for transition function    
-    !
-    ! Set internal variables
-    !
-    Sxx = 0.0
-    Hprev = 0.0
-    Eprev = 0.0
-    Eprev_ig = 0.0
-    !
-    E_local    = 0.0
-    E_ig_local = 0.0
-    !
-    ! Used is generalized (FermiDirac style) transfer function with adjustable midpoint and width
-    !
-    transition_factor_width_1 = 0.005 
-    transition_factor_width_2 = 0.002
-    beta_limit_1 = 0.07
-    !beta_limit_2 = beta_limit_1 - 0.01  
-    beta_limit_2 = beta_limit_1 - 0.02    
-    !
-    ! Pre-compute Sxx for all nodes
-    !
-    !$omp parallel do schedule(static)
-    do k = 1, no_nodes
-        !
-        if (inner(k)) then !TODO: check whether should be on only 'inner' or not
+   subroutine precompute_infragravity_source_factors(inner, no_nodes, ntheta, w, ds, prev, cg_ig, nwav, depth, zb, &
+                                                     alphaigfac, gamma_fac_br, &
+                                                     beta_local, alphaig_fac1, alphaig_fac2, gamma_fac_br_transition, &
+                                                     srcig_geomfac, shoalfac, oneoverdepthprev, nfac)
+      !
+      ! Precompute the parts of the infragravity source/sink term (Leijnse et al., 2024) that do not
+      ! change during the iterations of one SnapWave solve: they depend on the grid, the bed level,
+      ! the water depth and the infragravity group velocity only. Called once per solve, so that
+      ! the per-sweep evaluation in compute_infragravity_source_coefficient only needs the evolving
+      ! incident and infragravity energies.
+      !
+      ! Input:
+      !   inner                   : mask of the inner nodes (not on a boundary)
+      !   no_nodes                : number of grid nodes
+      !   ntheta                  : number of wave directions
+      !   w                       : weights of the two upwind nodes, per direction and node
+      !   ds                      : distance to the upwind point, per direction and node [m]
+      !   prev                    : indices of the two upwind nodes, per direction and node
+      !   cg_ig                   : infragravity group velocity [m/s]
+      !   nwav                    : ratio of group to phase velocity n [-]
+      !   depth                   : water depth [m]
+      !   zb                      : bed level [m]
+      !   alphaigfac              : factor on the infragravity shoaling source term [-]
+      !   gamma_fac_br            : factor on gamma at which the source term is switched off [-]
+      !
+      ! Output:
+      !   beta_local              : bed slope towards the upwind point, per direction and node [-]
+      !   alphaig_fac1            : bed slope factor exp(-beta3 * beta) of alphaig, per direction and node [-]
+      !   alphaig_fac2            : bed slope factor beta1 / sqrt(beta) of alphaig, per direction and node [-]
+      !   gamma_fac_br_transition : bed slope dependent gamma_fac_br, per direction and node [-]
+      !   srcig_geomfac           : alphaigfac * cg_ig,upwind / (depth,upwind * ds), per direction and node [1/s]
+      !   shoalfac                : cg_ig,upwind / cg_ig * (2 n - 0.5), per direction and node [-]
+      !   oneoverdepthprev        : inverse water depth at the upwind point, per direction and node [1/m]
+      !   nfac                    : 2 n - 0.5, per node [-]
+      !
+      ! Called from: solve_energy_balance2Dstat (snapwave_solver)
+      !
+      implicit none
+      !
+      logical, dimension(no_nodes), intent(in)          :: inner
+      integer, intent(in)                               :: no_nodes
+      integer, intent(in)                               :: ntheta
+      real*4, dimension(2,ntheta,no_nodes), intent(in)  :: w
+      real*4, dimension(ntheta,no_nodes), intent(in)    :: ds
+      integer, dimension(2,ntheta,no_nodes), intent(in) :: prev
+      real*4, dimension(no_nodes), intent(in)           :: cg_ig
+      real*4, dimension(no_nodes), intent(in)           :: nwav
+      real*4, dimension(no_nodes), intent(in)           :: depth
+      real*4, dimension(no_nodes), intent(in)           :: zb
+      real*4, intent(in)                                :: alphaigfac
+      real*4, intent(in)                                :: gamma_fac_br
+      real*4, dimension(ntheta,no_nodes), intent(out)   :: beta_local
+      real*4, dimension(ntheta,no_nodes), intent(out)   :: alphaig_fac1
+      real*4, dimension(ntheta,no_nodes), intent(out)   :: alphaig_fac2
+      real*4, dimension(ntheta,no_nodes), intent(out)   :: gamma_fac_br_transition
+      real*4, dimension(ntheta,no_nodes), intent(out)   :: srcig_geomfac
+      real*4, dimension(ntheta,no_nodes), intent(out)   :: shoalfac
+      real*4, dimension(ntheta,no_nodes), intent(out)   :: oneoverdepthprev
+      real*4, dimension(no_nodes), intent(out)          :: nfac
+      !
+      integer                                           :: k, k1, k2, itheta
+      real*4                                            :: depthprev   ! water depth at the upwind point [m]
+      real*4                                            :: cgprev      ! infragravity group velocity at the upwind point [m/s]
+      real*4                                            :: beta        ! bed slope towards the upwind point [-]
+      !
+      !$omp parallel do private(itheta, k1, k2, depthprev, cgprev, beta) schedule(static)
+      do k = 1, no_nodes
+         !
+         ! Radiation stress factor Sxx = (2 n - 0.5) E, with n limited to [0, 1] so that Sxx stays finite
+         !
+         nfac(k) = 2.0 * max(0.0, min(1.0, nwav(k))) - 0.5
+         !
+         beta_local(:, k)              = 0.0
+         alphaig_fac1(:, k)            = 0.0
+         alphaig_fac2(:, k)            = 0.0
+         gamma_fac_br_transition(:, k) = gamma_fac_br
+         srcig_geomfac(:, k)           = 0.0
+         shoalfac(:, k)                = 0.0
+         oneoverdepthprev(:, k)        = 0.0
+         !
+         if (.not. inner(k)) cycle
+         !
+         do itheta = 1, ntheta
             !
-            ! Update E (not saved from previous timestep)
+            k1 = prev(1, itheta, k)
+            k2 = prev(2, itheta, k)
             !
-            E_local(k)         = sum(ee(:,k)) * dtheta                
+            ! Skip directions without a valid upwind point (checked per index, (k1 * k2) > 0 is not reliable)
             !
-            ! Update E_ig (not saved from previous timestep)
+            if (k1 <= 0 .or. k2 <= 0) cycle
             !
-            E_ig_local(k)      = sum(ee_ig(:, k)) * dtheta   
+            depthprev = w(1, itheta, k) * depth(k1) + w(2, itheta, k) * depth(k2)
+            cgprev    = w(1, itheta, k) * cg_ig(k1) + w(2, itheta, k) * cg_ig(k2)
             !
-        endif
-        !
-        Sxx(k) = ((2.0 * max(0.0, min(1.0, nwav(k)))) - 0.5) * E_local(k)
-        !
-    enddo
-    !$omp end parallel do
-    !
-    ! Main loop: compute IG source/sink term per node.
-    ! All writes target the column (itheta, k), so the loop is data-independent across k.
-    ! Per-k scratch arrays (cgprev, Eprev, Eprev_ig, Sxxprev, Hprev) are
-    ! listed as private so each thread gets its own copy on the stack.
-    !
-    !$omp parallel do &
-    !$omp&   private(itheta, k1, k2, gam, dSxx, Sxx_cons, &
-    !$omp&           gamma_fac_br_transition, transition_factor, &
-    !$omp&           cgprev, Eprev, Eprev_ig, Sxxprev, Hprev) &
-    !$omp&   schedule(static)
-    do k = 1, no_nodes
-        !
-        if (inner(k)) then
+            ! Bed slope towards the upwind point from the bed level (not the depth, which changes with
+            ! tide, surge and setup); zb is negative below datum, so zb(k) - zb(k1) is positive for a
+            ! rising bed. beta = 0 (horizontal or falling bed) gives alphaig = 0.
             !
-            ! Compute exchange source term inc to ig waves - per direction
+            beta = max((w(1, itheta, k) * (zb(k) - zb(k1)) + w(2, itheta, k) * (zb(k) - zb(k2))) / ds(itheta, k), 0.0)
             !
-            do itheta = 1, ntheta
-                !
-                k1 = prev(1, itheta, k)
-                k2 = prev(2, itheta, k)
-                !
-                if (k1 > 0 .and. k2 > 0) then ! IMPORTANT - for some reason (k1*k2)>0 is not reliable always, resulting in directions being incorrectly skipped!!!
-                    !
-                    ! First calculate upwind direction dependent variables
-                    !
-                    depthprev(itheta,k)   = w(1, itheta, k) * depth(k1) + w(2, itheta, k) * depth(k2)
-                    !
-                    beta_local(itheta,k)  = max((w(1, itheta, k) * (zb(k) - zb(k1)) + w(2, itheta, k) * (zb(k) - zb(k2))) / ds(itheta, k), 0.0)
-                    !
-                    ! Notes:
-                    ! - use actual bed level now for slope, because depth changes because of wave setup/tide/surge
-                    ! - in zb, depth is negative > therefore zb(k) minus zb(k1)
-                    ! - beta=0 means a horizontal or decreasing slope > need alphaig=0 then in IG src/sink term
-                    !
-                    !betan_local(itheta,k) = (beta/sigm_ig)*sqrt(9.81/max(depth(k), hmin)) ! TL: in case in the future we would need the normalised bed slope again
-                    !
-                    cgprev(itheta)    = w(1, itheta, k) * cg_ig(k1) + w(2, itheta, k) * cg_ig(k2)
-                    !
-                    ! Sxx is pre-computed for all nodes before this parallel loop
-                    !
-                    Sxxprev(itheta)       = w(1, itheta, k) * Sxx(k1) + w(2, itheta, k) * Sxx(k2)
-                    !
-                    Eprev(itheta)       = w(1, itheta, k) * E_local(k1) + w(2, itheta, k) * E_local(k2)     
-                    Eprev_ig(itheta)    = w(1, itheta, k) * E_ig_local(k1) + w(2, itheta, k) * E_ig_local(k2)  
-                    !
-                    Hprev(itheta)         = w(1, itheta, k) * H(k1) + w(2, itheta, k) * H(k2)
-                    !
-                    ! Determine relative waterdepth 'gam'
-                    !
-                    gam = max(0.5 * (Hprev(itheta) / depthprev(itheta,k) + H(k) / depth(k)), 0.0) ! mean gamma over current and upwind point
-                    !
-                    ! Determine dSxx and IG source/sink term 'srcig'
-                    !
-                    if (ig_opt == 1 .or. ig_opt == 2) then 
-                        !
-                        ! Calculate shoaling parameter alpha_ig following Leijnse et al. (2024)
-                        !  
-                        call estimate_shoaling_parameter_alphaig(beta_local(itheta, k), gam, alphaig_local(itheta, k)) ! [input, input, output]
-                        !                
-                        ! Now calculate source term component
-                        !         
-                        ! Newest dSxx/dx based method, using estimate of Sxx(k) using conservative shoaling
-                        !
-                        if (Sxxprev(itheta) <= 0.0) then 
-                           !
-                           srcig_local(itheta, k) = 0.0 !Avoid big jumps in dSxx that can happen if a upwind point is a boundary point with Hinc=0
-                           !
-                        else
-                           !              
-                           if (ig_opt == 1) then ! Option using conservative shoaling for dSxx/dx
-                               !
-                               ! Calculate Sxx based on conservative shoaling of upwind point's energy: 
-                               ! Sxx_cons = E(i-1) * Cg(i-1) / Cg * (2 * n(i) - 0.5)
-                               !
-                               Sxx_cons = Eprev(itheta) * cgprev(itheta) / cg_ig(k) * ((2.0 * max(0.0, min(1.0, nwav(k)))) - 0.5)
-                               !
-                               ! Note - limit so value of nwav is between 0 and 1, and Sxx therefore doesn't become NaN for nwav=Infinite
-                               !
-                               dSxx = Sxx_cons - Sxxprev(itheta)
-                               !
-                           elseif (ig_opt == 2) then ! Option taking actual difference for dSxx/dx
-                               !
-                               dSxx = Sxx(k) - Sxxprev(itheta)
-                               !
-                           endif
-                           !
-                           dSxx = max(dSxx, 0.0)
-                           !
-                           ! Base on E_prev_ig instead of eeprev_ig(itheta) > no bins but total energy
-                           ! NOTE - already here multiplied with ee(itheta,k), for direct inclusion in 'R'-term
-                           srcig_local(itheta, k) = alphaigfac * alphaig_local(itheta,k) * sqrt(Eprev_ig(itheta)) * cgprev(itheta) / depthprev(itheta,k) * dSxx / ds(itheta, k) /max(E_local(k), 1.0e-6) * ee(itheta,k)                           
-                           !
-                           ! Limit srcig to 0 after waves start (significantly) breaking, as defined here as gam=Hrms,inc / h > (gamma_fac_br * gamma)
-                           ! Ergo, it is assumed that after this point IG waves are free, and no bound wave forcing is happening anymore, so srcig should be 0 from here on
-                           !                           
-                           ! Let srcig transition to 0 more smoothly using fac_transition that reduced from 1 to 0 around gamma_fac_br * snapwave_gamma
-                           ! But, only for beta_local < 0.07, so adjust based on beta_local so that transition_factor = 1.0 for Beta_local = 0.07
-                           !
-                           gamma_fac_br_transition = gamma_fac_br + ((1-gamma_fac_br) / (1 + exp(- (beta_local(itheta,k) - beta_limit_2) / transition_factor_width_2)))
-                           !
-                           transition_factor = 1.0 - (1.0 / (1.0 + exp(- (gam - (gamma_fac_br_transition * gamma)) / transition_factor_width_1)))
-                           !
-                           srcig_local(itheta, k) = transition_factor * srcig_local(itheta, k)                           
-                           !
-                        endif                      
-                        !                                        
-                    else  ! TL: option to add future parameterisations here for e.g. coral reef type coasts
-                        !
-                        srcig_local(itheta, k) = 0.0
-                        !
-                    endif
-                    !                  
-                    srcig_local(itheta, k)  = max(srcig_local(itheta, k), 0.0)
-                    !   
-                endif
-                !
-            enddo
+            beta_local(itheta, k) = beta
             !
-        endif
-        !
-    enddo
-    !$omp end parallel do
-    !
-   end subroutine determine_infragravity_source_sink_term   
+            call alphaig_bed_slope_factors(beta, alphaig_fac1(itheta, k), alphaig_fac2(itheta, k))
+            !
+            ! Let gamma_fac_br go to 1.0 for steep slopes (beta > srcig_beta_limit_1), where the
+            ! alphaig fit is not valid and the source term should not be switched off early
+            !
+            gamma_fac_br_transition(itheta, k) = gamma_fac_br + (1.0 - gamma_fac_br) &
+                                               / (1.0 + exp(-(beta - srcig_beta_limit_2) / srcig_transition_width_beta))
+            !
+            oneoverdepthprev(itheta, k) = 1.0 / max(depthprev, 1.0e-6)
+            srcig_geomfac(itheta, k)    = alphaigfac * cgprev * oneoverdepthprev(itheta, k) / ds(itheta, k)
+            shoalfac(itheta, k)         = cgprev / max(cg_ig(k), 1.0e-6) * nfac(k)
+            !
+         enddo
+         !
+      enddo
+      !$omp end parallel do
+      !
+   end subroutine precompute_infragravity_source_factors
    !
    !
-   subroutine estimate_shoaling_parameter_alphaig(beta, gam, alphaig)
+   subroutine compute_infragravity_source_coefficient(k, no_nodes, ntheta, w, prev, depth, E, H, E_ig, hk, ig_opt, gamma, &
+                                                      alphaig_fac1, alphaig_fac2, gamma_fac_br_transition, &
+                                                      srcig_geomfac, shoalfac, oneoverdepthprev, nfac, &
+                                                      alphaig_local, srcig_coef)
+      !
+      ! Compute the infragravity source coefficient of node k (Leijnse et al., 2024), per direction:
+      !
+      !   srcig_coef = alphaigfac * alphaig * sqrt(E_ig,upwind) * cg_ig,upwind / depth,upwind * dSxx / ds
+      !
+      ! i.e. the total transfer of energy from the incident to the infragravity waves. The solver
+      ! distributes it over the directions with ee(itheta, k) / E(k): the sink in the incident wave
+      ! balance is then implicit (srcig_coef / E on the diagonal) and the source in the infragravity
+      ! balance uses the solved incident energy of this node. The routine is called inside the sweep,
+      ! so the upwind E, H and E_ig are those already updated in the current sweep.
+      !
+      ! Input:
+      !   k                       : node index
+      !   no_nodes                : number of grid nodes
+      !   ntheta                  : number of wave directions
+      !   w                       : weights of the two upwind nodes, per direction and node
+      !   prev                    : indices of the two upwind nodes, per direction and node
+      !   depth                   : water depth [m]
+      !   E                       : incident wave energy per node [J/m2]
+      !   H                       : incident wave height per node, used at the upwind nodes [m]
+      !   E_ig                    : infragravity wave energy per node [J/m2]
+      !   hk                      : incident wave height of node k itself (lagged, or the no-sink
+      !                             estimate at a cold node) [m]
+      !   ig_opt                  : 1 = dSxx from conservative shoaling of the upwind energy, 2 = actual dSxx
+      !   gamma                   : breaker index gamma [-]
+      !   alphaig_fac1            : bed slope factor exp(-beta3 * beta) of alphaig, per direction and node [-]
+      !   alphaig_fac2            : bed slope factor beta1 / sqrt(beta) of alphaig, per direction and node [-]
+      !   gamma_fac_br_transition : bed slope dependent gamma_fac_br, per direction and node [-]
+      !   srcig_geomfac           : alphaigfac * cg_ig,upwind / (depth,upwind * ds), per direction and node [1/s]
+      !   shoalfac                : cg_ig,upwind / cg_ig * (2 n - 0.5), per direction and node [-]
+      !   oneoverdepthprev        : inverse water depth at the upwind point, per direction and node [1/m]
+      !   nfac                    : 2 n - 0.5, per node [-]
+      !
+      ! Input/output:
+      !   alphaig_local           : infragravity shoaling parameter, per direction and node (column k is set) [-]
+      !
+      ! Output:
+      !   srcig_coef              : infragravity source coefficient of node k, per direction [W/m2]
+      !
+      ! Called from: solve_energy_balance2Dstat (snapwave_solver)
+      !
+      implicit none
+      !
+      integer, intent(in)                               :: k
+      integer, intent(in)                               :: no_nodes
+      integer, intent(in)                               :: ntheta
+      real*4, dimension(2,ntheta,no_nodes), intent(in)  :: w
+      integer, dimension(2,ntheta,no_nodes), intent(in) :: prev
+      real*4, dimension(no_nodes), intent(in)           :: depth
+      real*4, dimension(no_nodes), intent(in)           :: E
+      real*4, dimension(no_nodes), intent(in)           :: H
+      real*4, dimension(no_nodes), intent(in)           :: E_ig
+      real*4, intent(in)                                :: hk
+      integer, intent(in)                               :: ig_opt
+      real*4, intent(in)                                :: gamma
+      real*4, dimension(ntheta,no_nodes), intent(in)    :: alphaig_fac1
+      real*4, dimension(ntheta,no_nodes), intent(in)    :: alphaig_fac2
+      real*4, dimension(ntheta,no_nodes), intent(in)    :: gamma_fac_br_transition
+      real*4, dimension(ntheta,no_nodes), intent(in)    :: srcig_geomfac
+      real*4, dimension(ntheta,no_nodes), intent(in)    :: shoalfac
+      real*4, dimension(ntheta,no_nodes), intent(in)    :: oneoverdepthprev
+      real*4, dimension(no_nodes), intent(in)           :: nfac
+      real*4, dimension(ntheta,no_nodes), intent(inout) :: alphaig_local
+      real*4, dimension(ntheta), intent(out)            :: srcig_coef
+      !
+      integer                                           :: itheta, k1, k2
+      real*4                                            :: w1, w2            ! upwind weights
+      real*4                                            :: hloc              ! local relative wave height H / depth [-]
+      real*4                                            :: eprev             ! incident wave energy at the upwind point [J/m2]
+      real*4                                            :: sxxprev           ! radiation stress at the upwind point [N/m]
+      real*4                                            :: hprev             ! incident wave height at the upwind point [m]
+      real*4                                            :: eprev_ig          ! infragravity wave energy at the upwind point [J/m2]
+      real*4                                            :: gam               ! mean relative wave height of upwind point and node [-]
+      real*4                                            :: dsxx              ! increase of the radiation stress towards the node [N/m]
+      real*4                                            :: transition_factor ! smooth switch-off of the source term in the surf zone [-]
+      !
+      hloc = hk / depth(k)
+      !
+      do itheta = 1, ntheta
+         !
+         alphaig_local(itheta, k) = 0.0
+         srcig_coef(itheta)       = 0.0
+         !
+         ! No valid upwind point
+         !
+         if (srcig_geomfac(itheta, k) <= 0.0) cycle
+         !
+         k1 = prev(1, itheta, k)
+         k2 = prev(2, itheta, k)
+         w1 = w(1, itheta, k)
+         w2 = w(2, itheta, k)
+         !
+         eprev    = w1 * E(k1) + w2 * E(k2)
+         sxxprev  = w1 * nfac(k1) * E(k1) + w2 * nfac(k2) * E(k2)
+         hprev    = w1 * H(k1) + w2 * H(k2)
+         eprev_ig = w1 * E_ig(k1) + w2 * E_ig(k2)
+         !
+         ! Relative wave height gam, mean over the upwind point and the node
+         !
+         gam = max(0.5 * (hprev * oneoverdepthprev(itheta, k) + hloc), 0.0)
+         !
+         alphaig_local(itheta, k) = alphaig_from_factors(alphaig_fac1(itheta, k), alphaig_fac2(itheta, k), gam)
+         !
+         ! No source where the upwind point carries no incident energy (e.g. a boundary point with
+         ! Hinc = 0), which would otherwise give a large jump in dSxx
+         !
+         if (sxxprev <= 0.0) cycle
+         !
+         ! Increase of the radiation stress from the upwind point to the node
+         !
+         if (ig_opt == 1) then
+            !
+            ! Sxx at the node from conservative shoaling of the upwind energy:
+            ! Sxx_cons = E(i-1) * Cg(i-1) / Cg * (2 * n(i) - 0.5)
+            !
+            dsxx = eprev * shoalfac(itheta, k) - sxxprev
+            !
+         elseif (ig_opt == 2) then
+            !
+            ! Actual difference in Sxx
+            !
+            dsxx = nfac(k) * E(k) - sxxprev
+            !
+         else
+            !
+            ! Option for future parameterisations (e.g. coral reef type coasts)
+            !
+            cycle
+            !
+         endif
+         !
+         dsxx = max(dsxx, 0.0)
+         !
+         ! Switch the source term off smoothly where the incident waves break significantly,
+         ! gam > gamma_fac_br_transition * gamma: beyond that point the infragravity waves are
+         ! assumed free and no longer forced by the bound wave
+         !
+         transition_factor = 1.0 - 1.0 / (1.0 + exp(-(gam - gamma_fac_br_transition(itheta, k) * gamma) / srcig_transition_width_gam))
+         !
+         srcig_coef(itheta) = max(transition_factor * alphaig_local(itheta, k) * sqrt(eprev_ig) * srcig_geomfac(itheta, k) * dsxx, 0.0)
+         !
+      enddo
+      !
+   end subroutine compute_infragravity_source_coefficient
    !
-   ! Estimate the infragravity shoaling parameter alphaig from the bed slope and relative
-   ! depth - as in Leijnse et al. (2024).
    !
-   ! Input:
-   !   beta    : local bed slope [-]
-   !   gam     : ratio of wave height to water depth [-]
+   subroutine alphaig_bed_slope_factors(beta, fac1, fac2)
+      !
+      ! Bed slope dependent factors of the infragravity shoaling parameter alphaig of
+      ! Leijnse et al. (2024), so that alphaig_from_factors needs no transcendental functions.
+      !
+      ! Input:
+      !   beta : bed slope [-]
+      !
+      ! Output:
+      !   fac1 : exp(-beta3 * beta), 0 for beta <= 0 [-]
+      !   fac2 : beta1 / sqrt(beta), 0 for beta <= 0 [-]
+      !
+      ! Called from: precompute_infragravity_source_factors (snapwave_infragravity)
+      !
+      implicit none
+      !
+      real*4, intent(in)  :: beta
+      real*4, intent(out) :: fac1
+      real*4, intent(out) :: fac2
+      !
+      if (beta > 0.0) then
+         !
+         fac1 = exp(-alphaig_beta3 * beta**alphaig_beta4)
+         fac2 = alphaig_beta1 / beta**alphaig_beta2
+         !
+      else
+         !
+         fac1 = 0.0
+         fac2 = 0.0
+         !
+      endif
+      !
+   end subroutine alphaig_bed_slope_factors
    !
-   ! Output:
-   !   alphaig : infragravity shoaling parameter
    !
-   ! Called from: determine_infragravity_source_sink_term (snapwave_infragravity)
+   function alphaig_from_factors(fac1, fac2, gam) result(alphaig)
+      !
+      ! Infragravity shoaling parameter alphaig as in Leijnse et al. (2024), from its bed slope
+      ! factors (alphaig_bed_slope_factors) and the relative wave height.
+      !
+      ! Input:
+      !   fac1    : exp(-beta3 * beta), 0 for beta <= 0 [-]
+      !   fac2    : beta1 / sqrt(beta), 0 for beta <= 0 [-]
+      !   gam     : ratio of wave height to water depth [-]
+      !
+      ! Returns:
+      !   alphaig : infragravity shoaling parameter, limited to [0, 1] [-]
+      !
+      ! Called from: compute_infragravity_source_coefficient (snapwave_infragravity)
+      !
+      implicit none
+      !
+      real*4, intent(in) :: fac1
+      real*4, intent(in) :: fac2
+      real*4, intent(in) :: gam
+      real*4             :: alphaig
+      !
+      if (fac1 <= 0.0) then
+         !
+         ! Horizontal or falling bed
+         !
+         alphaig = 0.0
+         !
+      elseif (gam > 0.0 .and. gam < alphaig_beta7) then
+         !
+         ! Deep water
+         !
+         alphaig = fac1 * ((alphaig_beta5 - gam) * alphaig_beta6 + (alphaig_beta7 - gam) * fac2)
+         !
+      elseif (gam >= alphaig_beta7) then
+         !
+         ! Shallow water, for gam > beta5 the fit goes to 0
+         !
+         alphaig = fac1 * max(alphaig_beta5 - gam, 0.0) * alphaig_beta6
+         !
+      else
+         !
+         ! Negative gam should not occur
+         !
+         alphaig = 0.0
+         !
+      endif
+      !
+      ! Limit alphaig to [0, 1] to prevent large overshoots for low gam and very small beta
+      !
+      alphaig = min(max(alphaig, 0.0), 1.0)
+      !
+   end function alphaig_from_factors
    !
-   implicit none
-   !
-   real*4, intent(in)                :: beta
-   real*4, intent(in)                :: gam 
-   real*4, intent(out)               :: alphaig
-   !
-   real*4                            :: beta1, beta2, beta3, beta4, beta5, beta6, beta7        
-   !
-   ! Estimate shoaling parameter alphaig
-   !
-   ! Determine constants 
-   !
-   beta1 = 0.016993
-   beta2 = 0.5
-   beta3 = 17.7104
-   beta4 = 1
-   beta5 = 0.7
-   beta6 = 0.11841
-   beta7 = 0.34037
-   !
-   if (beta <= 0.0) then
-       !
-       alphaig = 0.0
-       !
-   else ! positively increasing local bed slope beta
-       !
-       if (gam > 0.0 .and. gam < beta7) then !deep water
-          !
-          alphaig = exp(-beta3 * beta ** beta4) * ((beta5 - gam) * beta6 + (beta7 - gam) * (beta1 / beta ** beta2)) 
-          !
-       elseif (gam >= beta7) then ! shallow water - for gam>0.7 the fit automatically goes to 0
-          !
-          alphaig = exp(-beta3 * beta ** beta4) * (max(beta5 - gam, 0.0)) * beta6           
-          !
-       else ! for safety, but negative gamma should not occur
-          ! 
-          alphaig = 0.0
-          ! 
-       endif
-       !
-   endif
-   !
-   ! Limit alphaig between [0, 1] to prevent large overshoots in case of low gamma and very small beta
-   !
-   alphaig = max(alphaig, 0.0)
-   alphaig = min(alphaig, 1.0)   
-   !             
-   end subroutine estimate_shoaling_parameter_alphaig 
-   !
-
-               
-end module    
+end module snapwave_infragravity
