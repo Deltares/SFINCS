@@ -140,32 +140,62 @@ equations, so converged results are unchanged up to the iteration tolerance. The
 
 Two details make the scheme robust and fast:
 
-* *Cold start.* The local incident energy of the node enters the IG term twice: as the lagged
-  energy :math:`E_k^{\,n}` that normalises the sink coefficient, and through :math:`H_k` in the
-  relative wave height :math:`\bar\gamma` that switches the source off in the surf zone. Both
-  are exact at convergence, but at the first SnapWave call all energies start at the minimum
-  value: the sink ratio would then be huge behind the arriving wave front and throttle the first
-  sweep, and the halved :math:`\bar\gamma` would switch the source on inside the surf zone, where
-  its :math:`1/h` factor makes the sink exceed the inflow. Therefore, where :math:`E_k^{\,n}` is
-  less than 1 % of the energy the node would obtain in this sweep from its inflow,
-  :math:`\sum_\theta (R_\theta / B_{0,\theta})\, \Delta\theta`, that estimate (and the wave
-  height belonging to it) is used instead. The switch is never active at convergence.
+* *Cold nodes.* A node is *cold* when it has not received the waves yet: at the first
+  SnapWave call, when all energies start at the minimum value, or behind a wave front that has
+  not arrived. Before the source and sink terms of a node are computed, the solver estimates
+  the energy the node will obtain in this sweep from its inflow and its own previous energy,
+  without this sweep's dissipation and without the IG sink:
 
-* *Cold-start overshoot of the incident waves (pre-existing, optional fix).* At such a cold node
-  the dissipation terms are evaluated with the lagged (minimum) wave height, so the first sweep
-  runs without dissipation and overshoots strongly in the surf zone; the next sweeps compute a
-  very large dissipation ratio from that state (Baldock with ``snapwave_baldock_exponent = 2``),
-  which decays only slowly through its under-relaxation, and the energy collapses to the minimum
-  and the node is flagged as converged in that state. The explicit scheme shows this in the last
-  few wet nodes of a beach at every call. With ``snapwave_coldnode_dissipation = 1`` (default 0)
-  the dissipation terms of a cold node are also evaluated from the inflow estimate and the
-  dissipation ratio is taken directly; the first sweep then no longer overshoots and the
-  shoreline nodes keep their energy. This is off by default because it changes the result in
-  the last wet cells of a beach: without the collapse, the discrete balance with Baldock breaking
-  can hold wave heights well above the local depth in a coarse swash cell (GLOBEX: correct
-  decay to the shoreline; Duck: 0.2-0.3 m waves in 0.06 m depth, with a visible effect on the
-  local water level), which exposes a limitation of the breaking formulation rather than of the
-  solver.
+  .. math::
+
+     E_k^{est} = \sum_\theta \frac{R_\theta}{B_{0,\theta}}\, \Delta\theta, \qquad
+     R_\theta = \frac{ee_{\theta,k}^{\,n}}{\Delta t} + \frac{c_{g,up}\, ee_{\theta,up}}{\Delta s}, \qquad
+     B_{0,\theta} = \frac{1}{\Delta t} + \frac{c_{g,k}}{\Delta s} + \frac{D_k}{E_k} .
+
+  The node is cold when its own lagged energy is less than 1 % of this estimate,
+  :math:`E_k^{\,n} < 0.01\, E_k^{est}`. Once the node carries energy it is no longer cold, and
+  at convergence no node is cold, so everything below only affects how the iteration starts.
+
+* *IG term at cold nodes (always active).* The local incident energy enters the IG term twice:
+  as the lagged energy :math:`E_k^{\,n}` that normalises the implicit sink, and through
+  :math:`H_k` in the relative wave height :math:`\bar\gamma` that switches the source off in the
+  surf zone. At a cold node :math:`E_k^{\,n}` is the minimum value: the sink ratio would be huge
+  and throttle the first sweep, and the halved :math:`\bar\gamma` would switch the source on
+  inside the surf zone, where its :math:`1/h` factor makes the sink exceed the inflow. At cold
+  nodes :math:`E_k^{est}` and the wave height belonging to it are therefore used instead.
+
+* *Incident wave dissipation at cold nodes (option* ``snapwave_coldnode_dissipation``\ *,
+  default 0).* This addresses a cold-start problem of the incident waves that exists
+  independently of the IG term, also in the explicit scheme. Breaking, bottom friction and
+  vegetation dissipation of a node are computed from its own energy of the previous iteration,
+  which is exact at convergence. At a cold node that energy is the minimum value, so the first
+  sweep runs without dissipation and overshoots strongly in the surf zone (in GLOBEX: a 0.14 m
+  wave in 0.025 m water depth). The next sweeps compute a very large dissipation ratio from this
+  state (Baldock with ``snapwave_baldock_exponent = 2`` gives :math:`D/E \approx 17` 1/s), which
+  decays only by 25 % per iteration through its under-relaxation
+  (``snapwave_relax_factor_DoverE = 0.25``). The energy then collapses to the minimum value, and
+  because the convergence check compares the change of a node with the largest energy in the
+  domain, the collapsed node is flagged as converged and skipped in all further iterations. In
+  GLOBEX the last few wet cells of the beach stay at the minimum energy after the first
+  SnapWave call; later calls start from the previous solution and recover gradually.
+
+  With ``snapwave_coldnode_dissipation = 1`` the dissipation terms of a cold node are evaluated
+  with the wave height belonging to :math:`E_k^{est}`, and the dissipation ratio is taken
+  directly instead of under-relaxed. The node then already breaks in the first sweep, does not
+  overshoot, and does not collapse. Non-cold nodes are treated exactly as before. This is the
+  approach of the SnapWave version in SFINCS v2.3.0 (Faber), which always evaluated the
+  dissipation from the incoming energy of the current sweep and did not show the collapse; that
+  is only done at cold nodes here, because evaluating it from the upwind energy everywhere would
+  lag the dissipation by one cell at convergence.
+
+  Limitations: :math:`E_k^{est}` excludes this sweep's dissipation, so it overestimates the
+  energy and the first-sweep dissipation is somewhat too strong; this is corrected in the next
+  sweep, when the node is no longer cold. The 1 % threshold is a choice, not a calibrated value.
+  The option is off by default because it changes the first-call solution in the last wet cells
+  of a beach, which the default scheme leaves collapsed: in GLOBEX the result then follows a
+  tightly converged reference to the shoreline; in Duck the swash cells receive much more wave
+  energy and a higher local water level, which has not yet been checked against a tightly
+  converged reference.
 
 * *Precomputation.* Everything in :math:`\mathcal{S}_{\theta,k}` that is constant during one
   solve (bed slope :math:`\beta`, the bed slope factors :math:`e^{-17.71\beta}` and
