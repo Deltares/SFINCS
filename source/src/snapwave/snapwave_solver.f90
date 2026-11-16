@@ -506,10 +506,11 @@ contains
    real*4, dimension(:), allocatable          :: srcig_coef_new         ! IG source coefficient of the current node before under-relaxation [W/m2]
    real*4, dimension(:), allocatable          :: srcig_sink             ! implicit IG sink coefficient shinc2ig * srcig_coef / E in the incident wave balance [1/s]
    real*4                                     :: ek_nosink              ! estimate of the incident energy of the node without the IG sink [J/m2]
-   real*4                                     :: ek_norm                ! incident energy used to normalise the implicit IG sink [J/m2]
+   real*4                                     :: ek_norm                ! incident energy used in the IG source coefficient and to normalise the implicit IG sink [J/m2]
    real*4                                     :: hk_norm                ! incident wave height belonging to ek_norm [m]
    logical                                    :: coldnode               ! lagged energy of the node negligible compared to its inflow (first call, arriving wave front)
    real*4                                     :: hk_diss                ! incident wave height used for the dissipation terms [m]
+   real*4                                     :: ek_cap                 ! inflow estimate capped at the depth-limited energy [J/m2]
    real*4, dimension(:), allocatable          :: dee                    ! difference with energy previous iteration
    real*4, dimension(:), allocatable          :: eeprev, cgprev         ! energy density and group velocity at upwind intersection point
    real*4, dimension(:), allocatable          :: eeprev_ig, cgprev_ig   ! energy density and group velocity at upwind intersection point
@@ -805,7 +806,14 @@ contains
       !$omp parallel do private(kn) schedule(static)
       do k = 1, no_nodes
          !
-         if (ok(k) == 1) cycle
+         ! Skip nodes where the incident (and IG) energy has converged
+         !
+         if (ok(k) == 1) then
+            !
+            if (.not. igwaves) cycle
+            if (ok_ig(k) == 1) cycle
+            !
+         endif
          !
          ee(:, k) = max(ee(:, k), waveps)
          !
@@ -903,9 +911,14 @@ contains
             !
          endif
          !
-         ! Skip nodes that have already converged
+         ! Skip nodes that have already converged (incident and, with IG waves, IG energy)
          !
-         if (ok(k) == 1) cycle
+         if (ok(k) == 1) then
+            !
+            if (.not. igwaves) cycle
+            if (ok_ig(k) == 1) cycle
+            !
+         endif
          !
          ! Retrieve integrated quantities computed in the start-of-sweep pre-loop
          !
@@ -990,8 +1003,18 @@ contains
          ek_nosink = ek_nosink * dtheta
          coldnode  = Ek < 0.01 * ek_nosink
          !
-         if (coldnode) then
-            ek_norm = ek_nosink
+         ! Local incident energy for the IG term: the lagged Ek, bounded from below by half the
+         ! inflow estimate. At a node that is still cold or recovering (Ek far below what flows in)
+         ! the lagged Ek would make the implicit sink rate srcig_coef / Ek far too large, since
+         ! srcig_coef is computed from the fresh upwind energies; the node then stays low and is
+         ! flagged as converged in that state. The estimate is capped at the depth-limited energy
+         ! (gammax), which the solved energy cannot exceed, so the bound is not active at
+         ! convergence as long as the IG sink takes less than half of the inflow.
+         !
+         ek_cap = min(ek_nosink, rhog8 * (gammax * depth(k))**2)
+         !
+         if (Ek < 0.5 * ek_cap) then
+            ek_norm = 0.5 * ek_cap
             hk_norm = sqrt(8.0 * ek_norm / rho / g)
          else
             ek_norm = Ek
@@ -999,7 +1022,7 @@ contains
          endif
          !
          if (coldnode .and. coldnode_dissipation) then
-            hk_diss = hk_norm
+            hk_diss = sqrt(8.0 * ek_nosink / rho / g)
          else
             hk_diss = Hk
          endif
@@ -1045,7 +1068,7 @@ contains
          !
          if (coldnode .and. coldnode_dissipation) then
             !
-            DoverE(k)   = (Dwk + Dfk + Dvegk) / max(ek_norm, 1.0e-6)
+            DoverE(k)   = (Dwk + Dfk + Dvegk) / max(ek_nosink, 1.0e-6)
             nofreeze(k) = 1
             !
          else
@@ -1402,7 +1425,9 @@ contains
                ' error = ', error,'   %ok = ', percok,'   error_ig = ', error_ig,'   %ok_ig = ', percok_ig
             call write_log(logstr, 0)
             !
-            if ((error < crit .or. percok > 99.0)) then!.and. (error_ig < crit .or. percok_ig > 99.0)) then
+            ! Stop when both the incident and the IG energy have converged
+            !
+            if ((error < crit .or. percok > 99.0) .and. (error_ig < crit .or. percok_ig > 99.0)) then
                !
                write(logstr,'(a,i6,a,f10.5,a,f7.2,a,f10.5,a,f7.2)')'   converged at iteration ', iter / 4 , &
                   ' error = ', error,'   %ok = ', percok,'   error_ig = ', error_ig,'   %ok_ig = ', percok_ig

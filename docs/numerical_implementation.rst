@@ -156,13 +156,26 @@ Two details make the scheme robust and fast:
   :math:`E_k^{\,n} < 0.01\, E_k^{est}`. Once the node carries energy it is no longer cold, and
   at convergence no node is cold, so everything below only affects how the iteration starts.
 
-* *IG term at cold nodes (always active).* The local incident energy enters the IG term twice:
-  as the lagged energy :math:`E_k^{\,n}` that normalises the implicit sink, and through
-  :math:`H_k` in the relative wave height :math:`\bar\gamma` that switches the source off in the
-  surf zone. At a cold node :math:`E_k^{\,n}` is the minimum value: the sink ratio would be huge
-  and throttle the first sweep, and the halved :math:`\bar\gamma` would switch the source on
-  inside the surf zone, where its :math:`1/h` factor makes the sink exceed the inflow. At cold
-  nodes :math:`E_k^{est}` and the wave height belonging to it are therefore used instead.
+* *IG term at cold and recovering nodes (always active).* The local incident energy enters the
+  IG term twice: as the lagged energy :math:`E_k^{\,n}` that normalises the implicit sink, and
+  through :math:`H_k` in the relative wave height :math:`\bar\gamma` that switches the source
+  off in the surf zone. The coefficient :math:`\mathcal{S}_{\theta,k}` itself is computed from
+  the fresh upwind energies. Where the node's own lagged energy is far below what flows in (a
+  cold node, or a node recovering from the collapse described below), the sink rate
+  :math:`\mathcal{S}_{\theta,k}/E_k^{\,n}` is then far too large: the node is kept low and is
+  flagged as converged in that state. The halved :math:`\bar\gamma` would in addition switch the
+  source on inside the surf zone. The IG term therefore uses
+
+  .. math::
+
+     E_k^{IG} = \max\left( E_k^{\,n},\; \tfrac{1}{2} \min\left( E_k^{est},\;
+     \tfrac{1}{8}\rho g\, (\gamma_{max} h_k)^2 \right) \right)
+
+  and the wave height belonging to it, with :math:`\gamma_{max}` = ``snapwave_gammax``. The
+  estimate is capped at the depth-limited energy because the solved energy cannot exceed it;
+  without the cap the bound stayed active at convergence in depth-limited cells. The expression
+  is continuous, and it equals :math:`E_k^{\,n}` at convergence as long as the IG sink takes
+  less than half of the inflow of a node.
 
 * *Incident wave dissipation at cold nodes (option* ``snapwave_coldnode_dissipation``\ *,
   default 0).* This addresses a cold-start problem of the incident waves that exists
@@ -191,11 +204,25 @@ Two details make the scheme robust and fast:
   Limitations: :math:`E_k^{est}` excludes this sweep's dissipation, so it overestimates the
   energy and the first-sweep dissipation is somewhat too strong; this is corrected in the next
   sweep, when the node is no longer cold. The 1 % threshold is a choice, not a calibrated value.
-  The option is off by default because it changes the first-call solution in the last wet cells
-  of a beach, which the default scheme leaves collapsed: in GLOBEX the result then follows a
-  tightly converged reference to the shoreline; in Duck the swash cells receive much more wave
-  energy and a higher local water level, which has not yet been checked against a tightly
-  converged reference.
+  The option is experimental and off by default. In GLOBEX it removes the first-call collapse and
+  the result follows a tightly converged reference to the shoreline. In the Duck field case,
+  however, the default scheme agrees with a tightly converged run of the explicit scheme to
+  within 0.01 m in the swash cells, while the option produces isolated spikes of up to 0.4 m in
+  wave height and 0.6 m in water level in cells at the waterline, at different cells and times.
+  It is therefore not recommended for general use.
+
+* *Convergence criterion.* The iteration stops when both the incident and the IG energy have
+  converged (relative change below ``snapwave_crit``, or more than 99 % of the nodes
+  converged). A node is skipped in further sweeps only when both its incident and its IG energy
+  have converged. Previously only the incident energy was checked, so the IG energy could be
+  left unconverged and nodes were skipped before their IG energy had converged; this matters
+  more now that the IG term is coupled to the incident energy within each sweep. Together with
+  the bound above, it also removes the first-call collapse of the shoreline cells in GLOBEX:
+  those cells are no longer skipped while their IG energy still changes, so they recover. The
+  cost is more sweeps per SnapWave call (GLOBEX: 1.68 instead of 1.52 iterations on average;
+  Duck: 3.6 instead of 3.0), and nodes whose incident energy has converged are still solved
+  while their IG energy changes. In the tests this made SnapWave about 50 % (GLOBEX) to 80 %
+  (Duck) slower per call than the explicit scheme.
 
 * *Precomputation.* Everything in :math:`\mathcal{S}_{\theta,k}` that is constant during one
   solve (bed slope :math:`\beta`, the bed slope factors :math:`e^{-17.71\beta}` and
