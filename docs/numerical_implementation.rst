@@ -188,9 +188,10 @@ Two details make the scheme robust and fast:
   decays only by 25 % per iteration through its under-relaxation
   (``snapwave_relax_factor_DoverE = 0.25``). The energy then collapses to the minimum value, and
   because the convergence check compares the change of a node with the largest energy in the
-  domain, the collapsed node is flagged as converged and skipped in all further iterations. In
-  GLOBEX the last few wet cells of the beach stay at the minimum energy after the first
-  SnapWave call; later calls start from the previous solution and recover gradually.
+  domain, the collapsed node was flagged as converged and skipped in all further iterations. In
+  GLOBEX the last few wet cells of the beach then stayed at the minimum energy after the first
+  SnapWave call, and later calls recovered only gradually. The convergence flag now holds such
+  nodes back (see *Convergence criterion*), so they recover within the same call.
 
   With ``snapwave_coldnode_dissipation = 1`` the dissipation terms of a cold node are evaluated
   with the wave height belonging to :math:`E_k^{est}`, and the dissipation ratio is taken
@@ -216,13 +217,29 @@ Two details make the scheme robust and fast:
   converged). A node is skipped in further sweeps only when both its incident and its IG energy
   have converged. Previously only the incident energy was checked, so the IG energy could be
   left unconverged and nodes were skipped before their IG energy had converged; this matters
-  more now that the IG term is coupled to the incident energy within each sweep. Together with
-  the bound above, it also removes the first-call collapse of the shoreline cells in GLOBEX:
-  those cells are no longer skipped while their IG energy still changes, so they recover. The
-  cost is more sweeps per SnapWave call (GLOBEX: 1.68 instead of 1.52 iterations on average;
-  Duck: 3.6 instead of 3.0), and nodes whose incident energy has converged are still solved
-  while their IG energy changes. In the tests this made SnapWave about 50 % (GLOBEX) to 80 %
-  (Duck) slower per call than the explicit scheme.
+  more now that the IG term is coupled to the incident energy within each sweep. In Duck, on
+  the later (warm-start) calls the incident energy converges almost at once while the IG energy
+  still adjusts; skipping nodes on the incident check alone gave IG wave height errors of about
+  9 mm against a tightly converged run, against 3 mm with both checks.
+
+  In addition, a node is not flagged as converged while it is cold, or while its under-relaxed
+  dissipation ratio :math:`D/E` still differs by more than 10 % from the value computed from its
+  current energy. The convergence check compares the change of a node with the largest energy in
+  the domain, so a node with little energy always looks converged, also when it has collapsed
+  after the first-sweep overshoot described above and its :math:`D/E` is still decaying. Such
+  nodes are now solved until they have recovered. This removes the first-call collapse of the
+  shoreline cells in GLOBEX: the largest difference in incident wave height with a tightly
+  converged run at the first call dropped from 7.4 mm to 1.2 mm; in Duck it changes nothing.
+  The held-back nodes need no extra iterations, because the stop criterion is unchanged.
+
+  The number of nodes not converged and held back per iteration can be written to the log for
+  debugging (a commented-out line in ``snapwave_solver.f90``). The cost is more sweeps per SnapWave call
+  (GLOBEX: 1.68 instead of 1.52 iterations on average; Duck: 3.6 instead of 3.0), and nodes whose
+  incident energy has converged are still solved fully while their IG energy changes. Measured
+  back to back, SnapWave took 0.33 s instead of 0.27 s per call in GLOBEX (about 25 % slower) and
+  1.0 s instead of 0.63 s in Duck (about 60 % slower). In Duck 63 % of the node solves are needed
+  only for the IG energy (GLOBEX: 6 %), so solving only the IG balance at those nodes is the
+  obvious next optimisation.
 
 * *Precomputation.* Everything in :math:`\mathcal{S}_{\theta,k}` that is constant during one
   solve (bed slope :math:`\beta`, the bed slope factors :math:`e^{-17.71\beta}` and
