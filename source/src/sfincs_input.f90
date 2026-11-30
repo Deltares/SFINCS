@@ -221,6 +221,7 @@ contains
       call get_keyword(500, 'nh_tol',                          nh_tol,                          0.001)             ! non-hydrostatic solver tolerance
       call get_keyword(500, 'nh_itermax',                      nh_itermax,                      100)               ! non-hydrostatic solver max iterations
       call get_keyword(500, 'h73table',                        h73table,                        .false.)           ! deprecated (look-up table for h^(7/3) removed), see cbrt
+      call get_keyword(500, 'movingbed_filter',                movingbed_filter,                0.8)               ! depth filter of the moving bed: Gaussian std = factor x depth; 0 = raw
       call get_keyword(500, 'rugdepth',                        runup_gauge_depth,               0.05)              ! runup gauge trigger depth (m)
       call get_keyword(500, 'wave_enhanced_roughness',         wave_enhanced_roughness,         .false.)           ! augment bed roughness with wave orbital velocity
       call get_keyword(500, 'use_bcafile',                     use_bcafile,                     .true.)            ! use tidal components from bca file

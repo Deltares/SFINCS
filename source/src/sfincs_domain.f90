@@ -25,11 +25,6 @@ module sfincs_domain
    !     cells and uv points.
    !     Called from: initialize_domain (sfincs_domain)
    !
-   !   compute_zbuvmx()
-   !     Compute the bed level threshold zbuvmx at the uv points (highest adjacent bed level
-   !     plus huthresh).
-   !     Called from: update_zbuv (sfincs_bmi)
-   !
    !   initialize_boundaries()
    !     Count the boundary cells per type and set up the boundary index arrays.
    !     Called from: initialize_domain (sfincs_domain)
@@ -1862,30 +1857,6 @@ contains
    !
    end subroutine
    
-   subroutine compute_zbuvmx()
-   !
-   ! Compute the bed level threshold zbuvmx at the uv points (highest adjacent bed level
-   ! plus huthresh).
-   !
-   ! Called from: update_zbuv (sfincs_bmi)
-   !
-   use sfincs_data
-   !
-   integer :: ip
-   integer :: nm
-   integer :: nmu
-   !
-   do ip = 1, npuv
-      !
-      nm  = uv_index_z_nm(ip)
-      nmu = uv_index_z_nmu(ip)
-      !
-      zbuvmx(ip) = max(zb(nm), zb(nmu)) + huthresh
-      !   
-   enddo      
-   !
-   end subroutine
-
    subroutine initialize_boundaries()
    !
    ! Count the boundary cells per type and set up the boundary index arrays.
@@ -2641,15 +2612,15 @@ contains
    !
    ! The following arrays are still needed for the timestep analysis (see sfincs_ncoutput.F90)
    !
+   ! The single-face arrays z_index_uv_md1/mu1/nd1/nu1 are kept: with uv_flags_type they give
+   ! the same-level neighbour of every cell, which the moving-bed depth filter
+   ! (depth_filter_cell_field) walks at run time.
+   !
    if (.not. timestep_analysis) then
       !
-      if (allocated(z_index_uv_md1)) deallocate(z_index_uv_md1)
       if (allocated(z_index_uv_md2)) deallocate(z_index_uv_md2)
-      if (allocated(z_index_uv_mu1)) deallocate(z_index_uv_mu1)
       if (allocated(z_index_uv_mu2)) deallocate(z_index_uv_mu2)
-      if (allocated(z_index_uv_nd1)) deallocate(z_index_uv_nd1)
       if (allocated(z_index_uv_nd2)) deallocate(z_index_uv_nd2)
-      if (allocated(z_index_uv_nu1)) deallocate(z_index_uv_nu1)
       if (allocated(z_index_uv_nu2)) deallocate(z_index_uv_nu2)
       !
    endif
