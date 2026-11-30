@@ -427,7 +427,7 @@ More parameters for model input (only for advanced users)
 	  :min:			2 values
 	  :max:			-	  
 	
-	movingbed_filter
+	movingbed_filter - added from SFINCS v2.5.1 onwards
 	  :description:		Width factor of the depth filter applied to an external bed increment before the free surface is lifted with it (and before it is used as the non-hydrostatic moving-bed source). Gaussian with a standard deviation of movingbed_filter times the mean depth of the moving cells (Kajiura-type attenuation); 0 = raw increment, no filter.
 	  :units:		-
 	  :default:		0.8

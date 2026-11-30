@@ -191,9 +191,10 @@ contains
       ! Called from: external BMI caller, through the C interface (e.g. a model coupler)
       !
       integer(kind=c_int) :: ierr
-      bmi  = .true.
-      use_qext = .true.
-      ierr = sfincs_initialize()
+      bmi        = .true.
+      use_qext   = .true.
+      use_dzbext = .false.   ! switched on by the caller with set_logical("dzbext", 1)
+      ierr       = sfincs_initialize()
 
    end function initialize
    
