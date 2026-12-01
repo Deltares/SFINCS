@@ -736,6 +736,26 @@ contains
          !
       endif
       !
+      ! Report when Hm0 from the water-level variance is first written (spin-up, see get_hm0_zs).
+      !
+      if (store_hm0_zs) then
+         !
+         if (t1out - t0 < 2 * hm0zs_filter_time) then
+            !
+            write(logstr,'(a,f0.1,a)')'Warning : storehm0zs : output ends before 2 * hm0zs_filter_time (', &
+               2 * hm0zs_filter_time, ' s) after the start, so no Hm0 will be written. Use a smaller hm0zs_filter_time'
+            call write_log(logstr, 1)
+            !
+         else
+            !
+            write(logstr,'(a,f0.1,a)')'Info    : storehm0zs : Hm0 is written from ', 2 * hm0zs_filter_time, &
+               ' s after the start of the simulation (2 * hm0zs_filter_time), or later for cells that are not always wet'
+            call write_log(logstr, 0)
+            !
+         endif
+         !
+      endif
+      !
    end subroutine
    !
    !-----------------------------------------------------------------------------------------------------!
