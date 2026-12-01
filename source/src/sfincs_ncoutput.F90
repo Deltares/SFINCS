@@ -694,9 +694,9 @@ contains
            flag_values=(/0, 1, 2, 3/), &
            flag_meanings='inactive active wave_boundary neumann_boundary')
       !
-      call def_time_cell_float('hm0', map_file%hm0_varid, 'm', 'Hm0 wave height', standard_name='hm0_wave_height')
+      call def_time_cell_float('hm0', map_file%hm0_varid, 'm', 'Hm0 wave height in SnapWave - incoming', standard_name='hm0_wave_height')
       !
-      call def_time_cell_float('hm0ig', map_file%hm0ig_varid, 'm', 'Hm0 infragravity wave height', &
+      call def_time_cell_float('hm0ig', map_file%hm0ig_varid, 'm', 'Hm0 infragravity wave height in SnapWave - incoming', &
            standard_name='hm0_ig_wave_height')
       !
       call def_time_cell_float('tp', map_file%tp_varid, 's', 'Peak wave period', standard_name='peak_wave_period')
@@ -739,7 +739,7 @@ contains
    !
    if (store_hm0_zs) then
       !
-      call def_time_cell_float('hm0_zs', map_file%hm0_zs_varid, 'm', 'Hm0 wave height from water level variance', &
+      call def_time_cell_float('hm0_zs', map_file%hm0_zs_varid, 'm', 'Hm0 wave height from water level variance in SFINCS - total, inc and/or IG', &
            standard_name='sea_surface_wave_significant_height')
       !
    endif
@@ -1077,7 +1077,7 @@ contains
    !
    if (store_hm0_zs) then
       !
-      call def_time_point_float('point_hm0_zs', his_file%hm0_zs_varid, 'm', 'Hm0 wave height from water level variance', &
+      call def_time_point_float('point_hm0_zs', his_file%hm0_zs_varid, 'm', 'Hm0 wave height from water level variance in SFINCS - total, inc and/or IG', &
            standard_name='sea_surface_wave_significant_height')
       !
    endif
@@ -1115,9 +1115,10 @@ contains
    endif
    !
    if (snapwave) then
-      call def_time_point_float('point_hm0', his_file%hm0_varid, 'm', 'Hm0 wave height', standard_name='hm0_wave_height')
+      call def_time_point_float('point_hm0', his_file%hm0_varid, 'm', 'Hm0 wave height in SnapWave - incoming', &
+           standard_name='hm0_wave_height')
       !
-      call def_time_point_float('point_hm0ig', his_file%hm0ig_varid, 'm', 'Hm0 infragravity wave height', &
+      call def_time_point_float('point_hm0ig', his_file%hm0ig_varid, 'm', 'Hm0 infragravity wave height in SnapWave - incoming', &
            standard_name='hm0_ig_wave_height')
       !
       call def_time_point_float('point_tp', his_file%tp_varid, 's', 'Peak wave period', standard_name='peak_wave_period')

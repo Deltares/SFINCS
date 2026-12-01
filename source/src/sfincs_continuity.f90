@@ -955,6 +955,10 @@ contains
       ! not used, so that this also works without a wave maker and does not
       ! depend on wavemaker_filter_time.
       !
+      ! This is Brown's double exponential filter (one time scale). The wave
+      ! maker uses a different one for its mean flux (a separate trend filter
+      ! and wavemaker_filter_fred), which would overshoot for water levels.
+      !
       ! m1 and m2 are real*8, because the change per time step can be smaller
       ! than the real*4 precision of a high water level (e.g. in rivers).
       !
