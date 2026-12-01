@@ -207,7 +207,7 @@ contains
       ! picture: it leaves the upwind cell over its low edge, into a cell whose water level is
       ! below the bed at the face. A face is treated as slope-driven when (1) it is at the low
       ! edge of the upwind cell, (2) the water level of the downstream cell is below the bed at
-      ! the face and (3) the bed of the upwind cell slopes along the face normal.
+      ! the face and (3) the bed of the upwind cell falls towards the face.
       !
       ! This loop finds these faces. It stores the bed slope of the upwind cell divided by the
       ! depth over the wet part of that cell (slope_ratio_uv, 0.0 at all other faces) and the
@@ -270,13 +270,25 @@ contains
                !
             endif
             !
+            ! Bed drop per unit length from the upwind cell towards the face (positive = the bed
+            ! falls towards the face)
+            !
+            if (iup == nm) then
+               !
+               s_s = - s_s
+               !
+            endif
+            !
+            ! The depth over the wet part of the upwind cell has a floor, also when
+            ! slope_driven_hmin = 0.0, so that the ratio stays finite for an empty cell
+            !
             zmin     = subgrid_uv_zmin(ip)
-            hwet_up  = max(z_hwet(iup), slope_driven_hmin)
+            hwet_up  = max(z_hwet(iup), slope_driven_hmin, 1.0e-6)
             tol_edge = max(5.0 * slope_driven_hmin, 0.25 * hwet_up)
             !
-            if (zmin - subgrid_z_zmin(iup) <= tol_edge .and. zs(idn) < zmin .and. abs(s_s) > 1.0e-6) then
+            if (zmin - subgrid_z_zmin(iup) <= tol_edge .and. zs(idn) < zmin .and. s_s > 1.0e-6) then
                !
-               slope_ratio_uv(ip) = abs(s_s) / hwet_up
+               slope_ratio_uv(ip) = s_s / hwet_up
                !
             endif
             !
@@ -591,9 +603,11 @@ contains
                   gnavg2   = (1.0 - w) * gnavg2 + w * subgrid_uv_navg_w(ip)
                   !
                   ! The water downstream is below the face and cannot push back: the driving
-                  ! gradient is at least the bed slope in the downslope direction
+                  ! gradient is at least the bed slope. The water level gradient already points
+                  ! down the slope here, because the downstream level is below the bed at the face
+                  ! and the level of the upwind cell is above it.
                   !
-                  dzdx_eff = merge(sign(max(abs(dzdx), abs(s_s)), dzdx), dzdx, dzdx * s_s > 0.0)
+                  dzdx_eff = sign(max(abs(dzdx), abs(s_s)), dzdx)
                   !
                endif
                !

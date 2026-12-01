@@ -289,6 +289,14 @@ For a quadtree model (see :ref:`quadtree`), the cell centre coordinates are 'mes
 	  :description:		Instantaneous storage volume per 'dtmapout' timestep, corresponding with netcdf variable 'time'.
 	  :standard_name:	storage_volume_in_cell	  
 	  :units:		m^3	  
+	wface
+	  :description:		Weight of the slope-driven flow per 'dtmapout' timestep, corresponding with netcdf variable 'time': the weights of the cell faces through which water leaves the cell, weighted with their fluxes (0 = level-driven, 1 = slope-driven; 0 for a cell without outflow). Only given in subgrid mode with 'slope_driven_flow = 1' and 'store_slope_regime = 1', see 'Input parameters'.
+	  :standard_name:	face_slope_regime_weight
+	  :units:		-
+	hwet
+	  :description:		Instantaneous water depth over the wet part of the cell (water volume divided by the wet area of the cell) per 'dtmapout' timestep, corresponding with netcdf variable 'time'. Only given in subgrid mode with 'slope_driven_flow = 1' and 'store_slope_regime = 1', see 'Input parameters'.
+	  :standard_name:	wet_part_water_depth
+	  :units:		m
 	timemax
 	  :description:		Time of global map output per 'dtmaxout' timestep.
 	  :standard_name:	time	  
