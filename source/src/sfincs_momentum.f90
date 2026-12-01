@@ -131,6 +131,27 @@ contains
    real*4    :: fac                             ! under-relaxation factor for wiggle suppression
    real*4    :: hu73
    real*4    :: hu13                            ! hu**(1/3), fast approximation or exact (keyword cbrt)
+   !
+   ! Slope-driven flow (slope_driven_flow)
+   !
+   integer   :: iup                             ! upwind cell of the uv point
+   integer   :: idn                             ! downstream cell of the uv point
+   real*4    :: w                               ! regime weight of the face (0 level-driven, 1 slope-driven)
+   real*4    :: s_s                             ! bed-plane slope of the upwind cell along the face normal
+   real*4    :: hwet_up                         ! depth over the wet part of the upwind cell (floored)
+   real*4    :: d_up                            ! mean depth over the whole upwind cell
+   real*4    :: tol_edge                        ! tolerance on "the face is at the low edge of the upwind cell"
+   real*4    :: r_slope                         ! bed drop over the face stencil / wet depth
+   real*4    :: hu_fric                         ! (blended) depth in the friction term
+   real*4    :: fric_fac                        ! factor on hu**(7/3) in the friction term (1.0 if not slope-driven)
+   real*4    :: q_lim                           ! flux after the wiggle limiter
+   real*4    :: q_vel                           ! velocity of the previous time step times the present depth
+   real*4    :: dzdx_eff                        ! driving water level gradient
+   integer   :: iside                           ! face counter for the diagnostic z_wface
+   integer   :: iface                           ! uv index for the diagnostic z_wface
+   integer   :: jface                           ! uv index of a sub-face for the diagnostic z_wface
+   real*4    :: wq_sum                          ! sum of weight * |q| for the diagnostic z_wface
+   real*4    :: q_sum                           ! sum of |q| for the diagnostic z_wface
    integer*4 :: i_cbrt                          ! bit pattern of hu for the cube-root seed
    !
    real*4    :: min_dt_ip
@@ -179,7 +200,95 @@ contains
    !
    ! For some reason, it is necessary to set num_gangs here! Without, the program launches only 1 gang, and everything becomes VERY slow!
    !
+   if (slope_driven_flow) then
+      !
+      ! Slope-driven flow (subgrid only). The subgrid tables of a uv point describe a water level
+      ! that is the same on both sides. A thin sheet that runs down a slope does not fit that
+      ! picture: it leaves the upwind cell over its low edge, into a cell whose water level is
+      ! below the bed at the face. A face is treated as slope-driven when (1) it is at the low
+      ! edge of the upwind cell, (2) the water level of the downstream cell is below the bed at
+      ! the face and (3) the bed of the upwind cell slopes along the face normal.
+      !
+      ! This loop finds these faces. It stores the bed slope of the upwind cell divided by the
+      ! depth over the wet part of that cell (slope_ratio_uv, 0.0 at all other faces) and the
+      ! upwind cell (iup_uv). The loop over the uv points below turns the ratio into the regime
+      ! weight. The test is in a loop of its own because the compile time of the loop below grows
+      ! very fast with every branch that is added to it.
+      !
+      !$omp parallel do schedule ( static ) private ( ip, nm, nmu, iup, idn, s_s, hwet_up, tol_edge, zmin )
+      !$acc parallel loop present( kcuv, zs, uv0, z_hwet, subgrid_z_dzbdm, subgrid_z_dzbdn, subgrid_z_zmin, subgrid_uv_zmin, &
+      !$acc                        uv_flags_dir, uv_index_z_nm, uv_index_z_nmu, slope_ratio_uv, w_uv, iup_uv ) &
+      !$acc               private( nm, nmu, iup, idn, s_s, hwet_up, tol_edge, zmin )
+      do ip = 1, npuv
+         !
+         slope_ratio_uv(ip) = 0.0
+         w_uv(ip)           = 0.0
+         iup_uv(ip)         = 0
+         !
+         if (kcuv(ip) == 1 .or. kcuv(ip) == 6) then
+            !
+            nm  = uv_index_z_nm(ip)
+            nmu = uv_index_z_nmu(ip)
+            !
+            ! Upwind cell: from the sign of the velocity of the previous time step, else the
+            ! cell with the higher water level
+            !
+            if (uv0(ip) > 1.0e-6) then
+               !
+               iup = nm
+               idn = nmu
+               !
+            elseif (uv0(ip) < -1.0e-6) then
+               !
+               iup = nmu
+               idn = nm
+               !
+            elseif (zs(nm) >= zs(nmu)) then
+               !
+               iup = nm
+               idn = nmu
+               !
+            else
+               !
+               iup = nmu
+               idn = nm
+               !
+            endif
+            !
+            iup_uv(ip) = iup
+            !
+            ! Bed slope of the upwind cell along the face normal (positive = bed rising in
+            ! +m / +n, the sign convention of dzdx)
+            !
+            if (uv_flags_dir(ip) == 0) then
+               !
+               s_s = subgrid_z_dzbdm(iup)
+               !
+            else
+               !
+               s_s = subgrid_z_dzbdn(iup)
+               !
+            endif
+            !
+            zmin     = subgrid_uv_zmin(ip)
+            hwet_up  = max(z_hwet(iup), slope_driven_hmin)
+            tol_edge = max(5.0 * slope_driven_hmin, 0.25 * hwet_up)
+            !
+            if (zmin - subgrid_z_zmin(iup) <= tol_edge .and. zs(idn) < zmin .and. abs(s_s) > 1.0e-6) then
+               !
+               slope_ratio_uv(ip) = abs(s_s) / hwet_up
+               !
+            endif
+            !
+         endif
+         !
+      enddo
+      !$omp end parallel do
+      !
+   endif
+   !
    !$acc parallel, present( kcuv, kfuv, zs, q, q0, uv, uv0, zsderv, z_wetfrac, &
+   !$acc                    z_hwet, subgrid_z_dzbdm, subgrid_z_dzbdn, slope_ratio_uv, w_uv, iup_uv, &
    !$acc                    uv_flags_iref, uv_flags_type, uv_flags_dir, mask_adv, &
    !$acc                    subgrid_uv_zmin, subgrid_uv_zmax, subgrid_uv_havg, subgrid_uv_nrep, subgrid_uv_pwet, &
    !$acc                    subgrid_uv_havg_zmax, subgrid_uv_nrep_zmax, subgrid_uv_fnfit, subgrid_uv_navg_w, &
@@ -191,7 +300,8 @@ contains
    !$omp private ( ip,hu,qfr,qsm,qx_nm,nm,nmu,dzdx,frc,idir,itype,iref,dxuvinv,dxuv2inv,dyuvinv,dyuv2inv, &
    !$omp           qx_nmd,qx_nmu,qy_nm,qy_ndm,qy_nmu,qy_ndmu,uu_nm,uu_nmd,uu_nmu,uu_num,uu_ndm,vu, & 
    !$omp           fcoriouv,gnavg2,iok,zsu,dzuv,iuv,facint,fwmax,zmax,zmin,one_minus_facint,dqxudx,dqyudy,uu,ud,qu,qd,qy,hwet,phi,adv,mdrv,phiz,fac,hu73,hu13,i_cbrt,min_dt_ip, &
-   !$omp           q_abs,q_k,q_ref,wt_nmd,wt_nmu,wt_ndm,wt_num ) &
+   !$omp           q_abs,q_k,q_ref,wt_nmd,wt_nmu,wt_ndm,wt_num, &
+   !$omp           iup,w,s_s,d_up,r_slope,hu_fric,fric_fac,dzdx_eff,q_lim,q_vel ) &
    !$omp reduction ( min : min_dt  )
    !$omp do schedule ( dynamic, 256 )
    !$acc loop, reduction( min : min_dt ), gang, vector
@@ -447,7 +557,49 @@ contains
                !
             endif
             !
-            frc = - g * hu * dzdx
+            ! Slope-driven flow (slope_driven_flow, subgrid only). At the faces that the loop
+            ! above found, the regime weight w follows from the bed drop over the face stencil
+            ! relative to the depth over the wet part of the upwind cell. The depth of the flux
+            ! and the depth and g*n^2 of the friction term are blended with those of a sheet over
+            ! the upwind cell (mean depth of the cell, g*n^2 of deep water), the driving gradient
+            ! is at least the bed slope, and advection and the wiggle suppression fade out with
+            ! 1 - w. At all other faces w = 0.0 and nothing changes: the expressions below that
+            ! contain w, fric_fac or dzdx_eff then give exactly the value they give without them.
+            !
+            w        = 0.0
+            fric_fac = 1.0
+            dzdx_eff = dzdx
+            !
+            if (slope_driven_flow) then
+               !
+               if (slope_ratio_uv(ip) > 0.0) then
+                  !
+                  r_slope  = slope_ratio_uv(ip) / dxuvinv
+                  w        = r_slope**2 / (r_slope**2 + slope_driven_ratio0**2)
+                  w_uv(ip) = w
+                  !
+                  iup      = iup_uv(ip)
+                  d_up     = z_hwet(iup) * z_wetfrac(iup)
+                  s_s      = merge(subgrid_z_dzbdm(iup), subgrid_z_dzbdn(iup), idir == 0)
+                  !
+                  ! Flux over the blended depth hu, friction over the blended depth hu_fric:
+                  ! hu**(7/3) below becomes hu * hu_fric**(4/3)
+                  !
+                  hu_fric  = (1.0 - w) * hu + w * max(d_up, slope_driven_hmin)
+                  hu       = (1.0 - w) * hu + w * d_up
+                  fric_fac = (hu_fric / max(hu, 1.0e-6))**(4.0 / 3.0)
+                  gnavg2   = (1.0 - w) * gnavg2 + w * subgrid_uv_navg_w(ip)
+                  !
+                  ! The water downstream is below the face and cannot push back: the driving
+                  ! gradient is at least the bed slope in the downslope direction
+                  !
+                  dzdx_eff = merge(sign(max(abs(dzdx), abs(s_s)), dzdx), dzdx, dzdx * s_s > 0.0)
+                  !
+               endif
+               !
+            endif
+            !
+            frc = - g * hu * dzdx_eff
             !
             ! Advection term
             !
@@ -584,6 +736,10 @@ contains
                   ! advlim (default 1.0 m/s2; a value like 9999.9 is so high that the limiter has no effect)
                   !
                   adv = min(max(adv, - advlim * hu), advlim * hu) 
+                  !
+                  ! No inertia in the slope-driven (kinematic) limit
+                  !
+                  adv = (1.0 - w) * adv
                   !
                   frc = frc + adv
                   !
@@ -776,7 +932,16 @@ contains
             !
             ! Compute new flux for this uv point (Bates et al., 2010)
             ! 
-            hu73 = hu * hu * hu13   ! hu**(7/3)
+            ! At a slope-driven face it is the velocity of the previous time step that is carried
+            ! over, not the flux: the flux then follows the depth of the upwind cell at once.
+            ! With the flux carried over, a face that drains its upwind cell keeps the flux of the
+            ! deeper cell for one more time step and the flux alternates between two values.
+            !
+            q_vel = uv0(ip) * hu
+            qsm   = qsm + w * (q_vel - qsm)
+            qfr   = qfr + w * merge(abs(q_vel) - abs(qx_nm), 0.0, kfuv(ip) == 1)
+            !
+            hu73 = hu * hu * hu13 * fric_fac   ! hu**(7/3); hu * hu_fric**(4/3) at a slope-driven face
             !
             q(ip) = (qsm + frc * dt) / (1.0 + gnavg2 * dt * qfr / hu73)
             !
@@ -791,7 +956,10 @@ contains
                   !
                   if (mdrv > 0.0) then
                      !
-                     q(ip) = q(ip) * wiggle_threshold / (wiggle_factor * mdrv + wiggle_threshold)
+                     ! The limiter fades out at slope-driven faces
+                     !
+                     q_lim = q(ip) * wiggle_threshold / (wiggle_factor * mdrv + wiggle_threshold)
+                     q(ip) = q_lim + w * (q(ip) - q_lim)
                      !
                   endif
                   !
@@ -806,6 +974,10 @@ contains
                   phiz = min(z_wetfrac(nm), z_wetfrac(nmu))
                   !
                   fac  = min(max(phiz / alfa**2, wiggle_facmin), 1.0)
+                  !
+                  ! The relaxation fades out at slope-driven faces
+                  !
+                  fac = fac + w * (1.0 - fac)
                   !
                   if (fac < 1.0) then
                      !
@@ -889,6 +1061,73 @@ contains
    !$omp end do
    !$omp end parallel
    !$acc end parallel
+   !
+   if (store_slope_regime) then
+      !
+      ! Diagnostic z_wface (map output only, store_slope_regime): face regime weight used above,
+      ! flux-weighted over the outflow faces of each cell, i.e. the faces for which the cell is the
+      ! upwind cell (combined quadtree uv points via their two sub-faces). A cell without outflow
+      ! faces gets 0. Cell-parallel, no atomics.
+      !
+      !$omp parallel &
+      !$omp private ( nm,iside,iface,jface,icuv,wq_sum,q_sum )
+      !$omp do schedule ( dynamic, 256 )
+      !$acc parallel present( z_wface, w_uv, iup_uv, q, z_index_uv_md, z_index_uv_mu, z_index_uv_nd, z_index_uv_nu, &
+      !$acc                   cuv_index_uv1, cuv_index_uv2 )
+      !$acc loop gang vector
+      do nm = 1, np
+         !
+         wq_sum = 0.0
+         q_sum  = 0.0
+         !
+         do iside = 1, 4
+            !
+            if (iside == 1) then
+               iface = z_index_uv_md(nm)
+            elseif (iside == 2) then
+               iface = z_index_uv_mu(nm)
+            elseif (iside == 3) then
+               iface = z_index_uv_nd(nm)
+            else
+               iface = z_index_uv_nu(nm)
+            endif
+            !
+            if (iface <= npuv) then
+               !
+               if (iup_uv(iface) == nm) then
+                  wq_sum = wq_sum + w_uv(iface) * abs(q(iface))
+                  q_sum  = q_sum + abs(q(iface))
+               endif
+               !
+            elseif (iface <= npuv + ncuv) then
+               !
+               icuv  = iface - npuv
+               jface = cuv_index_uv1(icuv)
+               !
+               if (jface <= npuv .and. iup_uv(min(jface, npuv)) == nm) then
+                  wq_sum = wq_sum + w_uv(jface) * abs(q(jface))
+                  q_sum  = q_sum + abs(q(jface))
+               endif
+               !
+               jface = cuv_index_uv2(icuv)
+               !
+               if (jface <= npuv .and. iup_uv(min(jface, npuv)) == nm) then
+                  wq_sum = wq_sum + w_uv(jface) * abs(q(jface))
+                  q_sum  = q_sum + abs(q(jface))
+               endif
+               !
+            endif
+            !
+         enddo
+         !
+         z_wface(nm) = wq_sum / max(q_sum, 1.0e-12)
+         !
+      enddo
+      !$omp end do
+      !$omp end parallel
+      !$acc end parallel
+      !
+   endif
    !
    if (ncuv > 0) then
       !

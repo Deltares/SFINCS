@@ -563,6 +563,16 @@ contains
       endif
    endif
    !
+   ! Slope-driven flow: regime weight and wet depth
+   if (store_slope_regime) then
+      call def_time_cell_float('wface', map_file%wface_varid, '-', &
+           'Regime weight of the slope-driven flow option, flux-weighted over the outflow faces of the cell, ' // &
+           '0 level-driven 1 slope-driven', &
+           standard_name='face_slope_regime_weight')
+      call def_time_cell_float('hwet', map_file%hwet_varid, 'm', 'Water depth over the wet part of the cell', &
+           standard_name='wet_part_water_depth')
+   endif
+   !
    ! Infiltration state vars (Seff / sigma / f). Source arrays scs_Se,
    ! GA_sigma and qinfmap are allocated unconditionally by sfincs_infiltration
    ! whenever the corresponding inftype is active, on both regular and
@@ -1445,6 +1455,14 @@ contains
    endif
    !
    ! -------------------------------------------------------
+   ! Slope-driven flow: regime weight and wet depth
+   if (store_slope_regime) then
+      !$acc update host(z_wface, z_hwet)
+      call write_cell_var(map_file%ncid, map_file%wface_varid, z_wface, ntmapout)
+      call write_cell_var(map_file%ncid, map_file%hwet_varid, z_hwet, ntmapout)
+   endif
+   !
+   ! -------------------------------------------------------
    ! Infiltration state
    ! -------------------------------------------------------
    if (inftype == 'cnb') then
@@ -2040,6 +2058,9 @@ contains
         NF90(nf90_put_att(ncid, varid, 'uvmax',uvmax))  
         NF90(nf90_put_att(ncid, varid, 'advection_mask',logical2int(advection_mask)))
         NF90(nf90_put_att(ncid, varid, 'advection_bank_correction',logical2int(advection_bank_correction)))
+        NF90(nf90_put_att(ncid, varid, 'slope_driven_flow',logical2int(slope_driven_flow)))
+        NF90(nf90_put_att(ncid, varid, 'slope_driven_ratio0',slope_driven_ratio0))
+        NF90(nf90_put_att(ncid, varid, 'slope_driven_hmin',slope_driven_hmin))
         NF90(nf90_put_att(ncid, varid, 'friction2d',logical2int(friction2d)))  
         NF90(nf90_put_att(ncid, varid, 'wiggle_suppression',logical2int(wiggle_suppression)))  
         NF90(nf90_put_att(ncid, varid, 'wiggle_factor',wiggle_factor))  
@@ -2183,6 +2204,7 @@ contains
         NF90(nf90_put_att(ncid, varid, 'storehmean',logical2int(store_hmean)))
         NF90(nf90_put_att(ncid, varid, 'timestep_analysis',logical2int(timestep_analysis)))
         NF90(nf90_put_att(ncid, varid, 'store_dynamic_bed_level',logical2int(store_dynamic_bed_level)))
+        NF90(nf90_put_att(ncid, varid, 'store_slope_regime',logical2int(store_slope_regime)))
         NF90(nf90_put_att(ncid, varid, 'regular_output_on_mesh',logical2int(use_quadtree_output)))
         NF90(nf90_put_att(ncid, varid, 'rugdepth',runup_gauge_depth))
         NF90(nf90_put_att(ncid, varid, 'percentage_done',percdoneval))

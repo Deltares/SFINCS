@@ -2427,6 +2427,41 @@ contains
       !
    endif
    !
+   if (slope_driven_flow) then
+      !
+      ! Slope-driven flow: wet-area fraction (also without wiggle suppression) and the water
+      ! depth over the wet part of the cells
+      !
+      if (.not. allocated(z_wetfrac)) then
+         !
+         allocate(z_wetfrac(np))
+         z_wetfrac = 1.0
+         !
+      endif
+      !
+      allocate(z_hwet(np))
+      z_hwet = 0.0
+      !
+      ! Regime weight and upwind cell per uv point (set in the momentum routine)
+      !
+      allocate(slope_ratio_uv(npuv))
+      allocate(w_uv(npuv))
+      allocate(iup_uv(npuv))
+      slope_ratio_uv = 0.0
+      w_uv           = 0.0
+      iup_uv         = 0
+      !
+   endif
+   !
+   if (store_slope_regime) then
+      !
+      ! Diagnostic of the slope-driven flow option (map output only)
+      !
+      allocate(z_wface(np))
+      z_wface = 0.0
+      !
+   endif
+   !
    if (snapwave) then
       !
       allocate(hm0(np))

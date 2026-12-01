@@ -260,6 +260,25 @@ More parameters for model input (only for advanced users)
 	  :default:		False
 	  :min:			False
 	  :max:			True
+	slope_driven_flow - added from SFINCS v2.5.1 onwards
+	  :description:		Treats a thin sheet of water that runs down a slope as flow driven by the bed slope. The subgrid tables assume one horizontal water level per cell, so on a slope the water is stored in the low corner of the cell and the depth at the cell face is too large for the volume in the cell: the water runs off too early. With this option a face is slope-driven when it is at the low edge of the upwind cell, the water level of the downstream cell is below the bed at the face and the bed of the upwind cell slopes towards the face. At such a face the depth of the flux and of the friction term are blended with the mean depth of the upwind cell, the driving gradient is at least the bed slope, and advection and the wiggle suppression fade out. The weight of the blend is w = r^2 / (r^2 + slope_driven_ratio0^2), with r the bed drop over one cell divided by the depth over the wet part of the upwind cell. At all other faces nothing changes. The subgrid file must contain the bed slope of the cells (z_dzbdx, z_dzbdy); without them the option is switched off with a warning.
+	  :units:		logical
+	  :default:		False
+	  :min:			False
+	  :max:			True
+	  :limitation:	Only for subgrid mode
+	slope_driven_ratio0 - added from SFINCS v2.5.1 onwards
+	  :description:		Value of the ratio r (bed drop over one cell divided by the depth over the wet part of the upwind cell) at which the weight of the slope-driven flow is 0.5 (when slope_driven_flow = 1). A smaller value makes more faces slope-driven.
+	  :units:		-
+	  :default:		1.0
+	  :min:			0.0
+	  :max:			Inf
+	slope_driven_hmin - added from SFINCS v2.5.1 onwards
+	  :description:		Lower bound of the depth over the wet part of the upwind cell in the ratio r, and of the depth in the friction term at a slope-driven face (when slope_driven_flow = 1).
+	  :units:		m
+	  :default:		0.01
+	  :min:			0.0
+	  :max:			Inf
 	uvlim - added from SFINCS v2.2.0 onwards
 	  :description:		Limit flux velocity (default 10 m/s)
 	  :units:		m/s
@@ -539,6 +558,10 @@ Parameters for model output
 	store_river_discharge
 	  :description:		Flag to turn on writing away per-source river discharge ('river_discharge') and source names ('river_name') to 'sfincs_his.nc' on 'dthisout' interval (only effective when 'srcfile' or 'netsrcdisfile' is specified).
 	  					NOTE - this is the prescribed discharge from the dis/netsrcdis input, linearly interpolated to the model time (instantaneous value), not a computed or time-averaged inflow.
+	  :units:		-
+	  :default:		0
+	store_slope_regime
+	  :description:		Flag to turn on writing away the weight of the slope-driven flow per cell ('wface', the weights of the faces through which water leaves the cell, weighted with their fluxes) and the depth over the wet part of the cell ('hwet') to 'sfincs_map.nc' on 'dtmapout' interval (only effective when slope_driven_flow = 1).
 	  :units:		-
 	  :default:		0
 	store_urban_drainage_discharge

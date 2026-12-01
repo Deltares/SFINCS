@@ -113,6 +113,8 @@ module sfincs_data
       real*4 pavbnd
       real*4 gapres
       real*4 advlim
+      real*4 slope_driven_ratio0 ! crossover slope ratio of the level-driven / slope-driven regime weight
+      real*4 slope_driven_hmin   ! floor on the wet depth used in the slope ratio (m)
       real*4 slopelim
       real*4 twet_threshold
       real*4, dimension(:), allocatable :: cd_wnd
@@ -293,6 +295,9 @@ module sfincs_data
       logical       :: wiggle_detect
       logical       :: advection_bank_correction ! weight the partner faces in the advection stencil with their depth/flux ratio (free slip at dry or shallow partners)
       logical       :: cbrt_fast                 ! fast approximation of hu**(1/3) in the friction term (keyword cbrt = fast), otherwise exact
+      logical       :: slope_driven_flow         ! slope-driven flow regime at subgrid faces where a sheet leaves a cell over its low edge
+      logical       :: store_slope_regime        ! write the regime weight and the wet depth of the slope-driven flow option to the map file
+      logical       :: compute_wetfrac           ! the wet-area fraction z_wetfrac is needed (under-relaxation wiggle suppression or slope-driven flow)
       logical       :: store_dynamic_bed_level
       logical       :: nonhydrostatic
       logical       :: wave_enhanced_roughness
@@ -605,6 +610,9 @@ module sfincs_data
       real*4, dimension(:),   allocatable, target :: subgrid_z_zmin
       real*4, dimension(:),   allocatable :: subgrid_z_zmax
       real*4, dimension(:),   allocatable :: subgrid_z_volmax
+      real*4, dimension(:),   allocatable :: subgrid_z_dzbdm  ! bed-plane slope of the cell in grid m direction (slope-driven flow)
+      real*4, dimension(:),   allocatable :: subgrid_z_dzbdn  ! bed-plane slope of the cell in grid n direction (slope-driven flow)
+      logical                             :: subgrid_has_slopes ! the subgrid file contains bed-plane slopes
       real*4, dimension(:,:), allocatable :: subgrid_z_dep
       !
       real*4, dimension(:),   allocatable :: subgrid_uv_zmin
@@ -639,6 +647,11 @@ module sfincs_data
       real*4, dimension(:),   allocatable :: zs0
       real*4, dimension(:),   allocatable :: zsderv
       real*4, dimension(:),   allocatable :: z_wetfrac ! wet-area fraction of the cell (subgrid), for the wiggle suppression
+      real*4, dimension(:),   allocatable :: z_hwet    ! water depth over the wet part of the cell (slope-driven flow)
+      real*4, dimension(:),   allocatable :: z_wface   ! diagnostic: flux-weighted regime weight of the outflow faces of the cell
+      real*4, dimension(:),   allocatable :: slope_ratio_uv ! bed slope of the upwind cell over the depth over its wet part, 0.0 if the uv point is not slope-driven
+      real*4, dimension(:),   allocatable :: w_uv      ! regime weight used in momentum (per uv point)
+      integer, dimension(:),  allocatable :: iup_uv    ! diagnostic: upwind cell of each uv point used in momentum (0 if not set)
       real*4, dimension(:),   allocatable, target :: qext
       real*4, dimension(:),   allocatable, target :: uorb
       real*4, dimension(:),   allocatable :: gnapp2
@@ -1038,6 +1051,13 @@ module sfincs_data
     if(allocated(zs0)) deallocate(zs0)
     if(allocated(zsderv)) deallocate(zsderv)
     if(allocated(z_wetfrac)) deallocate(z_wetfrac)
+    if(allocated(z_hwet)) deallocate(z_hwet)
+    if(allocated(z_wface)) deallocate(z_wface)
+    if(allocated(slope_ratio_uv)) deallocate(slope_ratio_uv)
+    if(allocated(w_uv)) deallocate(w_uv)
+    if(allocated(iup_uv)) deallocate(iup_uv)
+    if(allocated(subgrid_z_dzbdm)) deallocate(subgrid_z_dzbdm)
+    if(allocated(subgrid_z_dzbdn)) deallocate(subgrid_z_dzbdn)
     !if(allocated(z_volume)) deallocate(z_volume) > this one seems to cause an error, not sure why
     if(allocated(q)) deallocate(q)
     if(allocated(q0)) deallocate(q0)
