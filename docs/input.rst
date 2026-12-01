@@ -837,6 +837,12 @@ The bed level can be changed while SFINCS is running, for instance to move a lan
 This is only possible when SFINCS is run from another program through its BMI (see e.g. the Python package 'xmipy'), added from SFINCS v2.5.1 onwards.
 It works on regular, subgrid and quadtree grids.
 
+.. figure:: ./figures_prs/pr475_bed_level_change.png
+   :width: 800px
+   :align: center
+
+   The calling program changes the bed, SFINCS lifts the water surface with it (smoothed over about one water depth, with the same volume), and the wave spreads in the following time steps.
+
 The calling program does the following:
 
 .. code-block:: text
