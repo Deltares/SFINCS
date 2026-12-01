@@ -24,6 +24,12 @@ The option is meant for advanced users.
 Method
 ------
 
+.. figure:: ./figures_prs/pr476_nonhydrostatic_term.png
+   :width: 800px
+   :align: center
+
+   Left: under a wave that is short compared with the depth, the pressure is lower than hydrostatic under the crest and higher under the trough. SFINCS adds this non-hydrostatic pressure as a term that is zero at the surface and varies linearly over the depth. Right: the effect on the wave speed. In a hydrostatic model every wave travels at the speed of a long wave; with the correction short waves travel slower, as they should.
+
 Pressure correction
 ^^^^^^^^^^^^^^^^^^^
 
