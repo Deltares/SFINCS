@@ -560,10 +560,6 @@ Parameters for model output
 	  					NOTE - this is the prescribed discharge from the dis/netsrcdis input, linearly interpolated to the model time (instantaneous value), not a computed or time-averaged inflow.
 	  :units:		-
 	  :default:		0
-	store_slope_regime
-	  :description:		Flag to turn on writing away the weight of the slope-driven flow per cell ('wface', the weights of the faces through which water leaves the cell, weighted with their fluxes) and the depth over the wet part of the cell ('hwet') to 'sfincs_map.nc' on 'dtmapout' interval (only effective when slope_driven_flow = 1).
-	  :units:		-
-	  :default:		0
 	store_urban_drainage_discharge
 	  :description:		Flag to turn on writing away per-zone outfall discharge to 'sfincs_his.nc' on 'dthisout' interval (only effective when 'urbfile' is specified).
 	  					NOTE - from SFINCS v2026.02 Hautacam release onwards.

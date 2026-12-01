@@ -116,7 +116,6 @@ contains
       call write_log('Warning : subgrid file does not contain bed slopes (z_dzbdx, z_dzbdy), slope_driven_flow is turned off!', 1)
       !
       slope_driven_flow  = .false.
-      store_slope_regime = .false.
       !
       ! The wet-area fraction of the cells is then only needed by the under-relaxation method
       ! of the wiggle suppression

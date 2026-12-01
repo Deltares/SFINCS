@@ -327,7 +327,7 @@ contains
       call get_keyword(500, 'storewavdir',                     store_wave_direction,            .false.)           ! store wave direction
       call get_keyword(500, 'output_on_quadtree_mesh',         use_quadtree_output,             .false., ['regular_output_on_mesh']) ! write quadtree output to quadtree mesh (only relevant for regular meshed grids)
       call get_keyword(500, 'store_dynamic_bed_level',         store_dynamic_bed_level,         .false.)           ! store time-varying bed level (subgrid)
-      call get_keyword(500, 'store_slope_regime',              store_slope_regime,              .false.)           ! store the regime weight and wet depth of the slope-driven flow option
+      ! call get_keyword(500, 'store_slope_regime',              store_slope_regime,              .false.)           ! store the regime weight and wet depth of the slope-driven flow option
       call get_keyword(500, 'store_river_discharge',           store_river_discharge,           .false.)           ! store river point discharges in his file
       call get_keyword(500, 'store_urban_drainage_discharge',  store_urban_drainage_discharge,  .false.)           ! store urban drainage discharges in his file
       call get_keyword(500, 'store_cumulative_urban_drainage', store_cumulative_urban_drainage, .false.)           ! store cumulative urban drainage in map file
@@ -664,10 +664,6 @@ contains
          endif
          !
          call write_log('Info    : turning on slope-driven flow', 0)
-         !
-      else
-         !
-         store_slope_regime = .false.
          !
       endif
       !

@@ -2440,27 +2440,20 @@ contains
       endif
       !
       allocate(z_hwet(np))
-      z_hwet = 0.0
-      !
-      ! Regime weight and upwind cell per uv point (set in the momentum routine)
-      !
-      allocate(slope_ratio_uv(npuv))
-      allocate(w_uv(npuv))
-      allocate(iup_uv(npuv))
-      slope_ratio_uv = 0.0
-      w_uv           = 0.0
-      iup_uv         = 0
+      allocate(z_hmean(np))
+      z_hwet  = 0.0
+      z_hmean = 0.0
       !
    endif
    !
-   if (store_slope_regime) then
-      !
-      ! Diagnostic of the slope-driven flow option (map output only)
-      !
-      allocate(z_wface(np))
-      z_wface = 0.0
-      !
-   endif
+   ! Diagnostic of the slope-driven flow option (map output only), commented out for now
+   !
+   ! if (store_slope_regime) then
+   !    !
+   !    allocate(z_wface(np))
+   !    z_wface = 0.0
+   !    !
+   ! endif
    !
    if (snapwave) then
       !

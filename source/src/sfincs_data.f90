@@ -296,7 +296,7 @@ module sfincs_data
       logical       :: advection_bank_correction ! weight the partner faces in the advection stencil with their depth/flux ratio (free slip at dry or shallow partners)
       logical       :: cbrt_fast                 ! fast approximation of hu**(1/3) in the friction term (keyword cbrt = fast), otherwise exact
       logical       :: slope_driven_flow         ! slope-driven flow regime at subgrid faces where a sheet leaves a cell over its low edge
-      logical       :: store_slope_regime        ! write the regime weight and the wet depth of the slope-driven flow option to the map file
+      ! logical       :: store_slope_regime        ! (commented out for now) write the regime weight and the wet depth of the slope-driven flow option to the map file
       logical       :: compute_wetfrac           ! the wet-area fraction z_wetfrac is needed (under-relaxation wiggle suppression or slope-driven flow)
       logical       :: store_dynamic_bed_level
       logical       :: nonhydrostatic
@@ -648,10 +648,8 @@ module sfincs_data
       real*4, dimension(:),   allocatable :: zsderv
       real*4, dimension(:),   allocatable :: z_wetfrac ! wet-area fraction of the cell (subgrid), for the wiggle suppression
       real*4, dimension(:),   allocatable :: z_hwet    ! water depth over the wet part of the cell (slope-driven flow)
-      real*4, dimension(:),   allocatable :: z_wface   ! diagnostic: flux-weighted regime weight of the outflow faces of the cell
-      real*4, dimension(:),   allocatable :: slope_ratio_uv ! bed slope of the upwind cell over the depth over its wet part, 0.0 if the uv point is not slope-driven
-      real*4, dimension(:),   allocatable :: w_uv      ! regime weight used in momentum (per uv point)
-      integer, dimension(:),  allocatable :: iup_uv    ! diagnostic: upwind cell of each uv point used in momentum (0 if not set)
+      real*4, dimension(:),   allocatable :: z_hmean   ! mean water depth over the whole cell (slope-driven flow)
+      ! real*4, dimension(:),   allocatable :: z_wface   ! (commented out for now) diagnostic: flux-weighted regime weight of the outflow faces of the cell
       real*4, dimension(:),   allocatable, target :: qext
       real*4, dimension(:),   allocatable, target :: uorb
       real*4, dimension(:),   allocatable :: gnapp2
@@ -1052,10 +1050,8 @@ module sfincs_data
     if(allocated(zsderv)) deallocate(zsderv)
     if(allocated(z_wetfrac)) deallocate(z_wetfrac)
     if(allocated(z_hwet)) deallocate(z_hwet)
-    if(allocated(z_wface)) deallocate(z_wface)
-    if(allocated(slope_ratio_uv)) deallocate(slope_ratio_uv)
-    if(allocated(w_uv)) deallocate(w_uv)
-    if(allocated(iup_uv)) deallocate(iup_uv)
+    if(allocated(z_hmean)) deallocate(z_hmean)
+    ! if(allocated(z_wface)) deallocate(z_wface)
     if(allocated(subgrid_z_dzbdm)) deallocate(subgrid_z_dzbdm)
     if(allocated(subgrid_z_dzbdn)) deallocate(subgrid_z_dzbdn)
     !if(allocated(z_volume)) deallocate(z_volume) > this one seems to cause an error, not sure why
