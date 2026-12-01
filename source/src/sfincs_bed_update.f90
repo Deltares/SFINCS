@@ -662,7 +662,8 @@ contains
       !
       if (nochain > 0 .and. .not. warned) then
          !
-         write(logstr,'(a,i0,a)')'Warning : moving-bed depth filter: ', nochain, ' moving cells have no same-level neighbour; their increment is not filtered'
+         write(logstr,'(a,i0,a)')'Warning : moving-bed depth filter: ', nochain, &
+                                 ' moving cells have no same-level neighbour; their increment is not filtered'
          call write_log(logstr, 0)
          warned = .true.
          !

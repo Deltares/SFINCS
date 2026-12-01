@@ -1444,9 +1444,19 @@ contains
             !
          endif
          !
-         ! All existing neighbours are regular, so copy from quadtree mask
+         ! All existing neighbours are regular, so copy from the mask in the quadtree file.
+         ! A regular grid (no quadtree file) has no such mask: the correction is applied
+         ! everywhere.
          !
-         mask_nonh(nm) = quadtree_nonh_mask(index_quadtree_in_sfincs(nm))
+         if (allocated(quadtree_nonh_mask)) then
+            !
+            mask_nonh(nm) = quadtree_nonh_mask(index_quadtree_in_sfincs(nm))
+            !
+         else
+            !
+            mask_nonh(nm) = 1
+            !
+         endif
          !
       enddo
       !

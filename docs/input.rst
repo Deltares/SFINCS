@@ -859,6 +859,8 @@ With 'movingbed_filter = 0' the water surface follows the bed change exactly.
 
 With 'store_dynamic_bed_level = 1' the bed level 'zb' is written to the map file at every map output time.
 
+The waves that a landslide generates are short compared with the water depth; for those, combine the bed level change with the non-hydrostatic option (see 'User manual - Non-hydrostatic').
+
 **NOTE - 'update_bed_level' replaces the BMI function 'update_zbuv' of earlier versions**
 
 **NOTE - A restart file does not contain the changed bed level, so restarting a simulation in which the bed has moved is not supported**

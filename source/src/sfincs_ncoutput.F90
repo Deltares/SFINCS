@@ -1972,7 +1972,8 @@ contains
    ! Called from: ncoutput_his_init (sfincs_ncoutput), ncoutput_map_init (sfincs_ncoutput)
    !
    use sfincs_data
-   use sfincs_nonhydrostatic, only: nonh_fnudge, nonh_tstop, nonh_tol, nonh_itermax, nonh_movingbed, nonh_filter, nonh_brfr, nonh_treform, nonh_pade_beta
+   use sfincs_nonhydrostatic, only: nonh_fnudge, nonh_tstop, nonh_tol, nonh_itermax, nonh_movingbed, nonh_filter, &
+                                    nonh_brfr, nonh_treform, nonh_pade_beta
    use sfincs_src_structures, only: drnfile
    use sfincs_discharges,     only: srcfile, disfile, netsrcdisfile
    !
