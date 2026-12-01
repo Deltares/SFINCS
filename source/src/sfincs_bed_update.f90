@@ -34,9 +34,10 @@ module sfincs_bed_update
    !     Called from: filter_moving_bed_increment, stamp_moving_bed_surface,
    !       depth_filter_cell_field
    !
-   !   subgrid_level_at_volume(nm, vol, a), subgrid_volume_at_level(nm, zsv, a)
-   !     Water level of a subgrid cell at a given volume, and the reverse, from the volume
-   !     table.
+   !   subgrid_level_at_volume(nm, vol, a), subgrid_wet_fraction_at_volume(nm, vol, a),
+   !   subgrid_volume_at_level(nm, zsv, a)
+   !     Water level and wet-area fraction of a subgrid cell at a given volume, and the
+   !     volume at a given water level, from the volume table.
    !     Called from: stamp_moving_bed_surface
    !
    ! ------------ Copyright notice SFINCS ------------
@@ -134,6 +135,8 @@ contains
       !
       use sfincs_data
       !
+      implicit none
+      !
       integer :: ip
       integer :: nm
       integer :: nmu
@@ -155,14 +158,6 @@ contains
          if (subgrid) then
             !
             !$acc update host(z_volume) if_present
-            !
-         endif
-         !
-         if (allocated(dzb_applied)) then
-            !
-            ! A model that was initialized again through the BMI can have another size
-            !
-            if (size(dzb_applied) /= np) deallocate(dzb_applied, depth_before)
             !
          endif
          !
@@ -331,6 +326,12 @@ contains
             !$acc update device(subgrid_uv_zmin, subgrid_uv_zmax, subgrid_uv_havg_zmax) if_present
             !$acc update device(z_volume, zs) if_present
             !
+            if (wiggle_suppression .and. .not. wiggle_detect) then
+               !
+               !$acc update device(z_wetfrac) if_present
+               !
+            endif
+            !
          endif
          !
       else
@@ -386,6 +387,8 @@ contains
       ! Called from: update_bed_level
       !
       use sfincs_data
+      !
+      implicit none
       !
       integer :: nm
       real*4, dimension(:), allocatable :: fin
@@ -458,6 +461,8 @@ contains
       !
       use sfincs_data
       !
+      implicit none
+      !
       integer :: nm
       real*4  :: a
       real*4  :: hwet
@@ -516,6 +521,15 @@ contains
                !
             endif
             !
+            ! Wet-area fraction of the cell for the wiggle suppression in the next momentum
+            ! update, from the shifted table and the new volume
+            !
+            if (wiggle_suppression .and. .not. wiggle_detect) then
+               !
+               z_wetfrac(nm) = subgrid_wet_fraction_at_volume(nm, z_volume(nm), a)
+               !
+            endif
+            !
          enddo
          !$omp end parallel do
          !
@@ -528,6 +542,8 @@ contains
             ! Surface increment of a wet cell on a regular grid: the filtered field, plus
             ! the cell's own applied increment when that is round-off (not in the filtered
             ! field, but possibly a change of the float32 bed)
+            !
+            implicit none
             !
             integer, intent(in) :: i
             real*4 :: dz
@@ -570,6 +586,8 @@ contains
       !
       use sfincs_data
       use sfincs_log
+      !
+      implicit none
       !
       real*4, dimension(:), intent(in)  :: fin
       real*4, dimension(:), intent(out) :: fout
@@ -805,6 +823,8 @@ contains
             !
             ! Same-level neighbour to the right (0 = none: domain edge, hole or refinement transition)
             !
+            implicit none
+            !
             integer, intent(in) :: i
             integer :: inb
             integer :: ip
@@ -821,6 +841,8 @@ contains
          end function nb_mu
          !
          function nb_md(i) result(inb)
+            !
+            implicit none
             !
             integer, intent(in) :: i
             integer :: inb
@@ -839,6 +861,8 @@ contains
          !
          function nb_nu(i) result(inb)
             !
+            implicit none
+            !
             integer, intent(in) :: i
             integer :: inb
             integer :: ip
@@ -855,6 +879,8 @@ contains
          end function nb_nu
          !
          function nb_nd(i) result(inb)
+            !
+            implicit none
             !
             integer, intent(in) :: i
             integer :: inb
@@ -874,6 +900,8 @@ contains
          subroutine gaussian_weights(sg, rr, ww)
             !
             ! One-sided normalized Gaussian weights ww(0:rr), ww(0) + 2 sum ww(1:rr) = 1.
+            !
+            implicit none
             !
             real*4,  intent(in)  :: sg
             integer, intent(in)  :: rr
@@ -913,6 +941,8 @@ contains
       !
       use sfincs_data
       !
+      implicit none
+      !
       integer, intent(in) :: nm
       logical :: moves
       !
@@ -941,6 +971,8 @@ contains
       ! z_volume / area on subgrid grids. Taken before the change, so that a dry cell whose
       ! bed sinks is not seen as wet, and a wet cell whose bed rises is not seen as dry.
       !
+      implicit none
+      !
       integer, intent(in) :: nm
       real*4 :: h
       !
@@ -952,6 +984,8 @@ contains
    function moving_bed_cell_area(nm) result(a)
       !
       use sfincs_data
+      !
+      implicit none
       !
       integer, intent(in) :: nm
       real*4 :: a
@@ -976,6 +1010,8 @@ contains
       !
       use sfincs_data
       !
+      implicit none
+      !
       integer, intent(in) :: nm
       real*4 :: rdx
       !
@@ -998,6 +1034,8 @@ contains
       ! compute_water_levels_subgrid (sfincs_continuity)
       !
       use sfincs_data
+      !
+      implicit none
       !
       integer, intent(in) :: nm
       real*8,  intent(in) :: vol
@@ -1032,12 +1070,50 @@ contains
    end function subgrid_level_at_volume
    !
    !
+   function subgrid_wet_fraction_at_volume(nm, vol, a) result(wetfrac)
+      !
+      ! Wet-area fraction (dV/dzs) / A of a subgrid cell at volume vol, from the volume
+      ! table, as in compute_water_levels_subgrid (sfincs_continuity)
+      !
+      use sfincs_data
+      !
+      implicit none
+      !
+      integer, intent(in) :: nm
+      real*8,  intent(in) :: vol
+      real*4,  intent(in) :: a
+      real*4 :: wetfrac
+      !
+      integer :: ivol
+      real*4  :: dzvol
+      !
+      if (vol >= subgrid_z_volmax(nm) * 0.999) then
+         !
+         wetfrac = 1.0
+         !
+      elseif (vol <= 1.0e-6) then
+         !
+         wetfrac = 0.0
+         !
+      else
+         !
+         dzvol   = subgrid_z_volmax(nm) / (subgrid_nlevels - 1)
+         ivol    = int(vol / dzvol) + 1
+         wetfrac = min(dzvol / (max(subgrid_z_dep(ivol + 1, nm) - subgrid_z_dep(ivol, nm), 1.0e-6) * a), 1.0)
+         !
+      endif
+      !
+   end function subgrid_wet_fraction_at_volume
+   !
+   !
    function subgrid_volume_at_level(nm, zsv, a) result(vol)
       !
       ! Cell volume of the subgrid table at water level zsv (inverse of the lookup in
       ! compute_water_levels_subgrid, as compute_initial_subgrid_volumes)
       !
       use sfincs_data
+      !
+      implicit none
       !
       integer, intent(in) :: nm
       real*8,  intent(in) :: zsv
