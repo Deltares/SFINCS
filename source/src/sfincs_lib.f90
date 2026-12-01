@@ -536,7 +536,7 @@ module sfincs_lib
          !      
          if (nonhydrostatic) then
             !
-            if (t < nh_tstop) then ! Check if non-hydrostatic corrections still need to be made
+            if (t < nonh_tstop) then ! Check if non-hydrostatic corrections still need to be made
                !
                ! Apply non-hydrostatic pressure corrections to q and uv
                !
@@ -637,6 +637,14 @@ module sfincs_lib
    if (write_time_output) then
       !
       call write_runtimes_file(123, 'runtimes.txt')
+      !
+   endif
+   !
+   if (nonhydrostatic .and. nh_solve_count > 0) then
+      !
+      write(logstr,'(a,f8.2,a,i0,a,i0,a)') ' Non-hydrostatic CG iterations : ', &
+         real(nh_iter_total) / real(nh_solve_count), ' avg / ', nh_iter_max, ' max  (', nh_solve_count, ' solves)'
+      call write_log(logstr, 1)
       !
    endif
    !

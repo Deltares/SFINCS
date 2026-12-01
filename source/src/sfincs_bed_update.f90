@@ -326,6 +326,12 @@ contains
             !$acc update device(subgrid_uv_zmin, subgrid_uv_zmax, subgrid_uv_havg_zmax) if_present
             !$acc update device(z_volume, zs) if_present
             !
+            if (zb_effective) then
+               !
+               !$acc update device(zb) if_present
+               !
+            endif
+            !
             if (wiggle_suppression .and. .not. wiggle_detect) then
                !
                !$acc update device(z_wetfrac) if_present
@@ -518,6 +524,14 @@ contains
             else
                !
                zs(nm) = zs_implied
+               !
+            endif
+            !
+            ! Effective bed of subgrid models with non-hydrostatics, as in continuity
+            !
+            if (zb_effective) then
+               !
+               zb(nm) = zs(nm) - max(z_volume(nm) / a, 0.0d0)
                !
             endif
             !
