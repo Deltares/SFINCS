@@ -17,7 +17,7 @@ For these cases SFINCS has an optional non-hydrostatic pressure correction. It i
 All keywords mentioned on this page are listed in the tab 'Input parameters'.
 The option is meant for advanced users.
 
-**NOTE - The non-hydrostatic solver was rewritten for SFINCS v2.5.1. The keyword 'nonhydrostatic' replaces 'nonh', and 'nonh_fnudge', 'nonh_tstop', 'nonh_tol' and 'nonh_itermax' replace 'nh_fnudge', 'nh_tstop', 'nh_tol' and 'nh_itermax'. The old names are still accepted. The defaults of 'nonh_fnudge' (now 1.0) and 'nonh_tol' (now 0.01) have changed**
+**NOTE - The non-hydrostatic solver was rewritten for SFINCS v2.5.1, and its keywords were renamed: 'nonhydrostatic' replaces 'nonh', and 'nonh_fnudge', 'nonh_tstop', 'nonh_tol' and 'nonh_itermax' replace 'nh_fnudge', 'nh_tstop', 'nh_tol' and 'nh_itermax'. The old names are no longer read: an input file that still has 'nonh = 1' runs hydrostatic. The defaults of 'nonh_fnudge' (now 1.0) and 'nonh_tol' (now 0.01) have changed**
 
 **NOTE - Set 'advlim' to a high value in non-hydrostatic applications. The default limit on the advection term (1.0 m/s2) is meant for flood models; in the solitary wave benchmark below it lowers the runup of breaking waves by 15 to 30 %**
 

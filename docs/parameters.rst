@@ -317,31 +317,31 @@ More parameters for model input (only for advanced users)
 	  :default:		0
 	  :min:			0
 	  :max:			1
-	nonhydrostatic - added from SFINCS v2.5.1 onwards (before: 'nonh', still accepted)
+	nonhydrostatic - added from SFINCS v2.5.1 onwards, replaces 'nonh'
 	  :description:		Turn on the non-hydrostatic pressure correction, for waves that are short compared with the water depth, such as landslide-generated waves and solitary waves on a beach. See 'User manual - Non-hydrostatic'.
 	  :units:		logical
 	  :default:		0
 	  :min:			0
 	  :max:			1
-	nonh_tol - before SFINCS v2.5.1: 'nh_tol' (still accepted), default was 0.001
+	nonh_tol - added from SFINCS v2.5.1 onwards, replaces 'nh_tol' (default was 0.001)
 	  :description:		Convergence tolerance of the conjugate-gradient solver of the non-hydrostatic pressure (scaled residual norm).
 	  :units:		-
 	  :default:		0.01 - updated from SFINCS v2.5.1 onwards
 	  :min:			-
 	  :max:			-
-	nonh_itermax - before SFINCS v2.5.1: 'nh_itermax' (still accepted)
+	nonh_itermax - added from SFINCS v2.5.1 onwards, replaces 'nh_itermax'
 	  :description:		Maximum number of iterations of the solver of the non-hydrostatic pressure per time step.
 	  :units:		-
 	  :default:		100
 	  :min:			1
 	  :max:			-
-	nonh_tstop - before SFINCS v2.5.1: 'nh_tstop' (still accepted)
+	nonh_tstop - added from SFINCS v2.5.1 onwards, replaces 'nh_tstop'
 	  :description:		Time in seconds after tstart after which the non-hydrostatic correction is no longer applied. With the default (-999) it is applied during the whole simulation.
 	  :units:		s
 	  :default:		-999.0
 	  :min:			-
 	  :max:			-
-	nonh_fnudge - before SFINCS v2.5.1: 'nh_fnudge' (still accepted), default was 0.9
+	nonh_fnudge - added from SFINCS v2.5.1 onwards, replaces 'nh_fnudge' (default was 0.9)
 	  :description:		Fraction of the non-hydrostatic correction that is applied to the velocities and fluxes (1 = full correction).
 	  :units:		-
 	  :default:		1.0 - updated from SFINCS v2.5.1 onwards

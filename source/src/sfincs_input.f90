@@ -216,11 +216,11 @@ contains
       call get_keyword(500, 'advection_mask',                  advection_mask,                  .true.)            ! switch off advection at uv points next to open boundary and wave maker points
       call get_keyword(500, 'advection_bank_correction',       advection_bank_correction,       .false.)           ! weight the partner faces in the advection stencil with their depth/flux ratio
       call get_keyword(500, 'nuviscfac',                       nuviscfac,                       100.0)             ! multiplier on nuvisc near "difficult" points
-      call get_keyword(500, 'nonhydrostatic',                  nonhydrostatic,                  .false., ['nonh']) ! enable non-hydrostatic pressure correction
-      call get_keyword(500, 'nonh_fnudge',                     nonh_fnudge,                     1.0, ['nh_fnudge']) ! fraction of the non-hydrostatic correction applied to q and uv
-      call get_keyword(500, 'nonh_tstop',                      nonh_tstop,                      -999.0, ['nh_tstop']) ! non-hydrostatic stop time (s rel. tref); -999 = t1+999
-      call get_keyword(500, 'nonh_tol',                        nonh_tol,                        0.01, ['nh_tol']) ! non-hydrostatic CG relative tolerance (scaled residual norm)
-      call get_keyword(500, 'nonh_itermax',                    nonh_itermax,                    100, ['nh_itermax']) ! non-hydrostatic CG max iterations
+      call get_keyword(500, 'nonhydrostatic',                  nonhydrostatic,                  .false.)           ! enable non-hydrostatic pressure correction
+      call get_keyword(500, 'nonh_fnudge',                     nonh_fnudge,                     1.0)               ! fraction of the non-hydrostatic correction applied to q and uv
+      call get_keyword(500, 'nonh_tstop',                      nonh_tstop,                      -999.0)            ! non-hydrostatic stop time (s rel. tref); -999 = t1+999
+      call get_keyword(500, 'nonh_tol',                        nonh_tol,                        0.01)              ! non-hydrostatic CG relative tolerance (scaled residual norm)
+      call get_keyword(500, 'nonh_itermax',                    nonh_itermax,                    100)               ! non-hydrostatic CG max iterations
       call get_keyword(500, 'nonh_movingbed',                  nonh_movingbed,                  .false.)           ! add d(zb)/dt of the moving bed (dzbext) to the bottom kinematic condition
       call get_keyword(500, 'nonh_filter',                     nonh_filter,                     0.5)               ! spatial 2dx filter weight on pnh; 0 = off
       call get_keyword(500, 'nonh_brfr',                       nonh_brfr,                       0.5)               ! Froude breaking criterion |U|/sqrt(gD); 0 = no breaking

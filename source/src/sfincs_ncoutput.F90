@@ -2092,7 +2092,6 @@ contains
         NF90(nf90_put_att(ncid, varid, 'factor_prcp',factor_prcp))
         NF90(nf90_put_att(ncid, varid, 'factor_spw_size',factor_spw_size))
         NF90(nf90_put_att(ncid, varid, 'nonhydrostatic',logical2int(nonhydrostatic)))
-        NF90(nf90_put_att(ncid, varid, 'nonh',logical2int(nonhydrostatic)))
         NF90(nf90_put_att(ncid, varid, 'nonh_fnudge',nonh_fnudge))
         NF90(nf90_put_att(ncid, varid, 'nonh_tstop',nonh_tstop))
         NF90(nf90_put_att(ncid, varid, 'nonh_tol',nonh_tol))
