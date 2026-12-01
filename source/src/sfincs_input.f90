@@ -306,8 +306,8 @@ contains
       call get_keyword(500, 'storevel',                        store_velocity,                  .false.)           ! store velocity on dtout interval
       call get_keyword(500, 'storecumprcp',                    store_cumulative_precipitation,  .false.)           ! store cumulative precipitation + infiltration on dtmaxout interval
       call get_keyword(500, 'storetwet',                       store_twet,                      .false.)           ! store per-cell wet duration
-      call get_keyword(500, 'storehm0zs',                      store_hm0_zs,                    .false.)           ! store Hm0 = 4*sqrt(variance of zs) over each dtzsvar interval (netCDF map output only)
-      call get_keyword(500, 'dtzsvar',                         dtzsvar,                         dtwave)            ! interval of the water-level variance for storehm0zs (s); default = dtwave
+      call get_keyword(500, 'storehm0zs',                      store_hm0_zs,                    .false.)           ! store Hm0 = 4*sqrt(running variance of zs) on dtmapout and dthisout interval (netCDF output only)
+      call get_keyword(500, 'hm0zs_filter_time',               hm0zs_filter_time,               1800.0)            ! filter time scale of the water-level variance for storehm0zs (s), > 0
       call get_keyword(500, 'storetzsmax',                     store_t_zsmax,                   .false.)           ! store time stamp of zsmax occurrence
       call get_keyword(500, 'storehsubgrid',                   store_hsubgrid,                  .false.)           ! store hmax in subgrid mode (zsmax - subgrid_z_zmin)
       call get_keyword(500, 'storehmean',                      store_hmean,                     .false.)           ! store hmax as subgrid-mean depth instead of max (requires storehsubgrid)
@@ -521,12 +521,11 @@ contains
          outputtype_his = outputtype
       endif
       !
-      ! Hm0 from the water-level variance is computed over each dtzsvar
-      ! window and only written to the netCDF map file (which needs dtmapout > 0).
+      ! Hm0 from the water-level variance is only written to netCDF output.
       !
-      if (store_hm0_zs .and. (dtzsvar <= 0.0 .or. dtmapout <= 0.0 .or. outputtype_map /= 'net')) then
+      if (store_hm0_zs .and. (hm0zs_filter_time <= 0.0 .or. (outputtype_map /= 'net' .and. outputtype_his /= 'net'))) then
          !
-         call write_log('Warning : storehm0zs requires dtzsvar > 0, dtmapout > 0 and netCDF map output, it is switched off', 1)
+         call write_log('Warning : storehm0zs requires hm0zs_filter_time > 0 and netCDF map or his output, it is switched off', 1)
          !
          store_hm0_zs = .false.
          !

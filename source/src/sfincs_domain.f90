@@ -2468,7 +2468,8 @@ contains
    endif
    !
    if (store_hm0_zs) then
-      allocate(zs_mean_window(np))
+      allocate(zs_filtered1(np))
+      allocate(zs_filtered2(np))
       allocate(zs_variance(np))
       allocate(zs_variance_time(np))
    endif
@@ -2529,7 +2530,8 @@ contains
    endif
    !
    if (store_hm0_zs) then
-      zs_mean_window   = 0.0
+      zs_filtered1     = 0.0
+      zs_filtered2     = 0.0
       zs_variance      = 0.0
       zs_variance_time = 0.0
    endif

@@ -511,13 +511,13 @@ Parameters for model output
 	  :units:		-
 	  :default:		0	  
 	storehm0zs - added from SFINCS v2.5.1 onwards
-	  :description:		Flag to turn on writing away the significant wave height Hm0 = 4*sqrt(variance of zs) over each 'dtzsvar' interval (storehm0zs = 1), e.g. to determine the wave height behind a wave maker. Only wet time steps are used. Written to the netcdf map file, so requires netcdf output with dtmapout > 0. The variance includes all water level fluctuations within the interval (incident and infragravity waves, but also tide or setup changes), so choose 'dtzsvar' short compared to the tide.
+	  :description:		Flag to turn on writing away the significant wave height Hm0 = 4*sqrt(variance of zs) on 'dtmapout' and 'dthisout' interval (storehm0zs = 1), e.g. to determine the wave height behind a wave maker. Requires netcdf output. The variance is a running (exponentially filtered) variance around the slowly varying water level, so incident and infragravity waves are included, while the tide and slow setup changes are largely removed. That level is filtered twice, because a single filter lags behind the tide and the lag would be counted as waves. Only wet time steps (water depth above 'huthresh') are used. Values are written once a cell has been wet for 2 * 'hm0zs_filter_time' in total; this spin-up starts again after a restart. At that point Hm0 can still be about 5% too low, or too high when the simulation starts with a rising or falling tide (that effect fades during the following filter times), so preferably use values after 3 * 'hm0zs_filter_time' or later. A cell that becomes wet again continues from its values before it fell dry.
 	  :units:		-
 	  :default:		0
-	dtzsvar - added from SFINCS v2.5.1 onwards
-	  :description:		Interval over which the water level variance for 'storehm0zs' is computed and written, independent of 'dtmapout' and 'dtmaxout'. The intervals end at tstart + k*dtzsvar, so with the default they coincide with the SnapWave updates. Only intervals ending at or after 't0out' are written, and the last one ends at 't1out'.
+	hm0zs_filter_time - added from SFINCS v2.5.1 onwards
+	  :description:		Time scale of the filters for 'storehm0zs', independent of 'wavemaker_filter_time'. A longer time scale gives less random scatter in Hm0, but a longer spin-up and a slower response to changing waves. Should be long compared to the infragravity wave period and short compared to the tidal period. Use a smaller value for short simulations, since nothing is written in the first 2 * 'hm0zs_filter_time'.
 	  :units:		s
-	  :default:		value of 'dtwave'
+	  :default:		1800.0
 	storevel
 	  :description:		Flag to turn on writing away velocities on 'dtmapout' interval during simulation (storevel = 1)
 	  :units:		-
