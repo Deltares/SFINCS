@@ -326,7 +326,7 @@ More parameters for model input (only for advanced users)
 	nonh_tol - before SFINCS v2.5.1: 'nh_tol' (still accepted), default was 0.001
 	  :description:		Convergence tolerance of the conjugate-gradient solver of the non-hydrostatic pressure (scaled residual norm).
 	  :units:		-
-	  :default:		0.01
+	  :default:		0.01 - updated from SFINCS v2.5.1 onwards
 	  :min:			-
 	  :max:			-
 	nonh_itermax - before SFINCS v2.5.1: 'nh_itermax' (still accepted)
@@ -344,7 +344,7 @@ More parameters for model input (only for advanced users)
 	nonh_fnudge - before SFINCS v2.5.1: 'nh_fnudge' (still accepted), default was 0.9
 	  :description:		Fraction of the non-hydrostatic correction that is applied to the velocities and fluxes (1 = full correction).
 	  :units:		-
-	  :default:		1.0
+	  :default:		1.0 - updated from SFINCS v2.5.1 onwards
 	  :min:			0.0
 	  :max:			1.0
 	nonh_pade_beta - added from SFINCS v2.5.1 onwards
