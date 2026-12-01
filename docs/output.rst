@@ -415,7 +415,7 @@ This file is only created if at least one of the following is supplied: observat
 	  :standard_name:	sea_surface_height_above_mean_sea_level	  
 	  :units:		m above reference level
 	point_hm0_zs
-	  :description:		Significant wave height Hm0 = 4*sqrt(running variance of zs) per 'dthisout' timestep of observation points, from the cell the point lies in, only given if 'storehm0zs = 1', corresponding with netcdf variable 'time'. The variance is updated every time step, so it does not depend on 'dthisout'.
+	  :description:		Significant wave height Hm0 = 4*sqrt(running variance of zs) per 'dthisout' timestep of observation points, from the cell the point lies in, only given if 'storehm0zs = 1', corresponding with netcdf variable 'time'. The variance is updated about every 'hm0zs_update_interval' (or every time step, if that is larger), so it does not depend on 'dthisout'.
 	  :standard_name:	sea_surface_wave_significant_height
 	  :units:		m
 	point_h

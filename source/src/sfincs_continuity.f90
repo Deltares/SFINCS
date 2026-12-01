@@ -206,13 +206,23 @@ contains
       !
       call timer_stop('continuity')
       !
-      ! Running water-level variance for the Hm0 output (own timer, only registered when active)
+      ! Running water-level variance for the Hm0 output (own timer, only registered when active).
+      ! To save computation time, it is only updated once at least hm0zs_update_interval has
+      ! passed since the last update (every time step when dt is larger than that).
       !
       if (store_hm0_zs) then
          !
-         call timer_start('zs variance')
-         call compute_zs_variance(dt)
-         call timer_stop('zs variance')
+         zs_variance_dt = zs_variance_dt + dt
+         !
+         if (zs_variance_dt >= hm0zs_update_interval) then
+            !
+            call timer_start('zs variance')
+            call compute_zs_variance(zs_variance_dt)
+            call timer_stop('zs variance')
+            !
+            zs_variance_dt = 0.0
+            !
+         endif
          !
       endif
       !
@@ -940,7 +950,12 @@ contains
       ! varying level (storehm0zs). Hm0 = 4 * sqrt(variance) is written with
       ! the regular map and his output.
       !
-      ! All filters are exponential, with fac = dt / hm0zs_filter_time:
+      ! To save computation time, this is not done every time step, but about
+      ! every hm0zs_update_interval, which must be short enough to sample the
+      ! waves. Each update uses the water level at that moment.
+      !
+      ! All filters are exponential, with fac = dt / hm0zs_filter_time, where
+      ! dt is the time since the last update:
       !
       !   m1  = m1 + fac * (zs - m1)
       !   m2  = m2 + fac * (m1 - m2)
@@ -959,16 +974,16 @@ contains
       ! maker uses a different one for its mean flux (a separate trend filter
       ! and wavemaker_filter_fred), which would overshoot for water levels.
       !
-      ! m1 and m2 are real*8, because the change per time step can be smaller
+      ! m1 and m2 are real*8, because the change per update can be smaller
       ! than the real*4 precision of a high water level (e.g. in rivers).
       !
-      ! Cells are only updated while wet (depth > huthresh, as in the map
-      ! output), so dry periods in the swash zone do not count. The filters
-      ! start at the first wet time step. zs_variance_time is the total wet
-      ! time, used to leave out the spin-up in the output (get_hm0_zs).
+      ! Cells are only updated when wet at the update (depth > huthresh, as in
+      ! the map output), so dry periods in the swash zone do not count. The
+      ! filters start at the first wet update. zs_variance_time is the total
+      ! wet time, used to leave out the spin-up in the output (get_hm0_zs).
       !
       ! Input:
-      !   dt : time step [s]
+      !   dt : time since the last update [s]
       !
       ! Called from: update_continuity (only when store_hm0_zs is enabled)
       !
@@ -1005,7 +1020,7 @@ contains
             !
             if (zs_variance_time(nm) <= 0.0) then
                !
-               ! First wet time step
+               ! First wet update
                !
                zs_filtered1(nm) = zs(nm)
                zs_filtered2(nm) = zs(nm)

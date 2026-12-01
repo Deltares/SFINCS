@@ -128,6 +128,8 @@ module sfincs_data
       real*4 tsunami_arrival_threshold
       real*4 dtwave
       real*4 hm0zs_filter_time
+      real*4 hm0zs_update_interval
+      real*4 zs_variance_dt ! time since the last update of zs_variance [s] (storehm0zs)
       real*4 horton_kr_kd
       real*4 btrelax
       real*4 structure_relax

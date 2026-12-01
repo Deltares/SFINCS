@@ -308,6 +308,7 @@ contains
       call get_keyword(500, 'storetwet',                       store_twet,                      .false.)           ! store per-cell wet duration
       call get_keyword(500, 'storehm0zs',                      store_hm0_zs,                    .false.)           ! store Hm0 = 4*sqrt(running variance of zs) on dtmapout and dthisout interval (netCDF output only)
       call get_keyword(500, 'hm0zs_filter_time',               hm0zs_filter_time,               1800.0)            ! filter time scale of the water-level variance for storehm0zs (s), > 0
+      call get_keyword(500, 'hm0zs_update_interval',           hm0zs_update_interval,           0.5)               ! minimum time between updates of the water-level variance for storehm0zs (s), 0 = every time step
       call get_keyword(500, 'storetzsmax',                     store_t_zsmax,                   .false.)           ! store time stamp of zsmax occurrence
       call get_keyword(500, 'storehsubgrid',                   store_hsubgrid,                  .false.)           ! store hmax in subgrid mode (zsmax - subgrid_z_zmin)
       call get_keyword(500, 'storehmean',                      store_hmean,                     .false.)           ! store hmax as subgrid-mean depth instead of max (requires storehsubgrid)

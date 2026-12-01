@@ -2269,6 +2269,7 @@ contains
         NF90(nf90_put_att(ncid, varid, 'storetwet',logical2int(store_twet)))
         NF90(nf90_put_att(ncid, varid, 'storehm0zs',logical2int(store_hm0_zs)))
         NF90(nf90_put_att(ncid, varid, 'hm0zs_filter_time',hm0zs_filter_time))
+        NF90(nf90_put_att(ncid, varid, 'hm0zs_update_interval',hm0zs_update_interval))
         NF90(nf90_put_att(ncid, varid, 'storehsubgrid',logical2int(store_hsubgrid)))
         NF90(nf90_put_att(ncid, varid, 'twet_threshold',twet_threshold))
         NF90(nf90_put_att(ncid, varid, 'store_tsunami_arrival_time',logical2int(store_tsunami_arrival_time)))

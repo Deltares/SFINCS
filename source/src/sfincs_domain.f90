@@ -2534,6 +2534,7 @@ contains
       zs_filtered2     = 0.0
       zs_variance      = 0.0
       zs_variance_time = 0.0
+      zs_variance_dt   = 0.0
    endif
    !
    if (store_t_zsmax) then
