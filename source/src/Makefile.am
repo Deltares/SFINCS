@@ -104,6 +104,7 @@ libsfincs_la_SOURCES = \
 	sfincs_wavemaker.f90 \
 	sfincs_bathtub.f90 \
 	sfincs_openacc.f90 \
+	sfincs_source_revision.F90 \
 	sfincs_lib.f90 \
 	sfincs_bmi.f90
         
@@ -115,6 +116,30 @@ libsfincs_la_LIBADD = \
 # sfincs_boundaries_nonc.f90
 # sfincs_meteo_nonc.f90
 # sfincs_nonc.f90
+
+# Source revision written to sfincs.log and the netCDF output (Source-Revision).
+# sfincs_source_revision.inc is checked on every make and only rewritten when
+# the value changes, so an unchanged tree is not recompiled. The value is
+# SFINCS_GIT_REVISION when set (environment or make command line), otherwise
+# "git describe --tags --always --dirty" of this source tree, otherwise unknown
+# (no git, e.g. a release tarball or a Docker build context without .git).
+AM_CPPFLAGS = -DHAVE_SOURCE_REVISION_INC
+CLEANFILES = sfincs_source_revision.inc
+sfincs_source_revision.lo: sfincs_source_revision.inc
+sfincs_source_revision.inc: FORCE
+	@rev="$$SFINCS_GIT_REVISION"; \
+	if test -z "$$rev"; then \
+	  top=`cd $(top_srcdir) && git rev-parse --show-toplevel 2>/dev/null`; \
+	  if test -n "$$top" && test "`cd $$top/source 2>/dev/null && pwd -P`" = "`cd $(top_srcdir) && pwd -P`"; then \
+	    rev=`cd $(top_srcdir) && git describe --tags --always --dirty 2>/dev/null`; \
+	  fi; \
+	fi; \
+	test -n "$$rev" || rev=unknown; \
+	rev=`printf '%s\n' "$$rev" | sed "s/'/''/g"`; \
+	printf "   character(len=*), parameter :: build_source_revision = '%s'\n" "$$rev" > $@.tmp; \
+	if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv -f $@.tmp $@; echo "Source-Revision: $$rev"; fi
+.PHONY: FORCE
+FORCE:
 
 # Fortran module dependencies: each object is built after the objects that
 # provide the modules it uses, so that parallel make (make -j) works.
@@ -350,7 +375,7 @@ sfincs_lib.lo: sfincs_data.lo sfincs_timers.lo sfincs_log.lo sfincs_date.lo sfin
 	sfincs_infiltration.lo sfincs_continuity.lo sfincs_domain.lo sfincs_structures.lo \
 	sfincs_obspoints.lo sfincs_runup_gauges.lo sfincs_snapwave.lo sfincs_meteo.lo \
 	sfincs_nonhydrostatic.lo sfincs_ncoutput.lo sfincs_output.lo sfincs_momentum.lo sfincs_wavemaker.lo \
-	sfincs_bathtub.lo sfincs_openacc.lo
+	sfincs_bathtub.lo sfincs_openacc.lo sfincs_source_revision.lo
 sfincs_bmi.lo: sfincs_data.lo sfincs_quadtree.lo sfincs_domain.lo sfincs_wave_enhanced_roughness.lo \
 	sfincs_lib.lo
 # END Fortran module dependencies
