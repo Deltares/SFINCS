@@ -2446,15 +2446,6 @@ contains
       !
    endif
    !
-   ! Diagnostic of the slope-driven flow option (map output only), commented out for now
-   !
-   ! if (store_slope_regime) then
-   !    !
-   !    allocate(z_wface(np))
-   !    z_wface = 0.0
-   !    !
-   ! endif
-   !
    if (snapwave) then
       !
       allocate(hm0(np))

@@ -687,12 +687,26 @@ contains
             if (kfuv(ip) == 0) then
                !
                ! This uv point just became wet, so estimate equilibrium flux
-               ! with the gradient, the flux depth and the friction depth that the friction term below
-               ! uses (hu * hu13 * hu13 is hu**(5/3), and hu * hu_fric**(2/3) at a slope-driven face).
-               ! With another depth here the first flux of a newly wet face is too large, and a thin
-               ! sheet then empties its cell in one time step and the face falls dry again.
                !
-               qfr = sqrt(abs(dzdx_eff) / (max(gnavg2, 1.0e-5) / 10)) * hu * hu13 * hu13
+               if (cbrt_fast) then
+                  !
+                  qfr = sqrt(abs(dzdx_eff) / (max(gnavg2, 1.0e-5) / 10)) * hu * hu13 * hu13   ! hu**(5/3)
+                  !
+               else
+                  !
+                  ! Kept as hu ** (5.0 / 3.0) for now, so that the output is identical to earlier versions.
+                  ! To be changed later on to hu * hu13 * hu13, as in the fast branch (the if block can then go).
+                  !
+                  ! At a slope-driven face (slope_weight > 0.0) the estimate has to use the gradient,
+                  ! the flux depth and the friction depth of the friction term below, which is
+                  ! hu * hu13 * hu13 = hu * hu_fric**(2/3). With hu**(5/3) the first flux of a newly
+                  ! wet face is too large there, and a thin sheet then empties its cell in one time
+                  ! step and the face falls dry again.
+                  !
+                  qfr = sqrt(abs(dzdx_eff) / (max(gnavg2, 1.0e-5) / 10)) * &
+                        merge(hu * hu13 * hu13, hu ** (5.0 / 3.0), slope_weight > 0.0)
+                  !
+               endif
                !
             else   
                !
@@ -868,76 +882,6 @@ contains
    !$omp end do
    !$omp end parallel
    !$acc end parallel
-   !
-   ! Diagnostic of the slope-driven flow option (map output wface), commented out for now. It needs the regime
-   ! weight and the upwind cell of every uv point (w_uv, iup_uv), which are no longer stored.
-   !
-   ! if (store_slope_regime) then
-   !
-   !    ! Diagnostic z_wface (map output only, store_slope_regime): face regime weight used above,
-   !    ! flux-weighted over the outflow faces of each cell, i.e. the faces for which the cell is the
-   !    ! upwind cell (combined quadtree uv points via their two sub-faces). A cell without outflow
-   !    ! faces gets 0. Cell-parallel, no atomics.
-   !
-   !    !$omp parallel &
-   !    !$omp private ( nm,iside,iface,jface,icuv,wq_sum,q_sum )
-   !    !$omp do schedule ( dynamic, 256 )
-   !    !$acc parallel present( z_wface, w_uv, iup_uv, q, z_index_uv_md, z_index_uv_mu, z_index_uv_nd, z_index_uv_nu, &
-   !    !$acc                   cuv_index_uv1, cuv_index_uv2 )
-   !    !$acc loop gang vector
-   !    do nm = 1, np
-   !
-   !       wq_sum = 0.0
-   !       q_sum  = 0.0
-   !
-   !       do iside = 1, 4
-   !
-   !          if (iside == 1) then
-   !             iface = z_index_uv_md(nm)
-   !          elseif (iside == 2) then
-   !             iface = z_index_uv_mu(nm)
-   !          elseif (iside == 3) then
-   !             iface = z_index_uv_nd(nm)
-   !          else
-   !             iface = z_index_uv_nu(nm)
-   !          endif
-   !
-   !          if (iface <= npuv) then
-   !
-   !             if (iup_uv(iface) == nm) then
-   !                wq_sum = wq_sum + w_uv(iface) * abs(q(iface))
-   !                q_sum  = q_sum + abs(q(iface))
-   !             endif
-   !
-   !          elseif (iface <= npuv + ncuv) then
-   !
-   !             icuv  = iface - npuv
-   !             jface = cuv_index_uv1(icuv)
-   !
-   !             if (jface <= npuv .and. iup_uv(min(jface, npuv)) == nm) then
-   !                wq_sum = wq_sum + w_uv(jface) * abs(q(jface))
-   !                q_sum  = q_sum + abs(q(jface))
-   !             endif
-   !
-   !             jface = cuv_index_uv2(icuv)
-   !
-   !             if (jface <= npuv .and. iup_uv(min(jface, npuv)) == nm) then
-   !                wq_sum = wq_sum + w_uv(jface) * abs(q(jface))
-   !                q_sum  = q_sum + abs(q(jface))
-   !             endif
-   !
-   !          endif
-   !
-   !       enddo
-   !
-   !       z_wface(nm) = wq_sum / max(q_sum, 1.0e-12)
-   !
-   !    enddo
-   !    !$omp end do
-   !    !$omp end parallel
-   !    !$acc end parallel
-   !
-   ! endif
    !
    if (ncuv > 0) then
       !
