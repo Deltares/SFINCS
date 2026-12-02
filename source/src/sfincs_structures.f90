@@ -27,7 +27,7 @@
    !     Return the thin dam coordinates for the his output.
    !     Called from: ncoutput_his_init (sfincs_ncoutput)
    !
-   !   compute_fluxes_over_structures()
+   !   compute_fluxes_over_structures(dt)
    !     Compute the fluxes over the weir-type structures.
    !     Called from: sfincs_update (sfincs_lib)
    !
@@ -90,7 +90,9 @@
       ! Parameter 1 : Weir level (w.r.t. ref datum)
       ! Parameter 2 : Cd
       !
-      call read_structure_file(weirfile, 1, 2)
+      ! Structure type 1 is the standard weir, type 2 the inertial weir (weir_formulation = inertial)
+      !
+      call read_structure_file(weirfile, merge(2, 1, weir_inertial), 2)
       !
    endif
    !
@@ -701,9 +703,33 @@
    end subroutine
 
    
-   subroutine compute_fluxes_over_structures()
+   subroutine compute_fluxes_over_structures(dt)
    !
    ! Computes fluxes over structures (THIS HAS TO BE SERIOUSLY IMPROVED!!!)
+   !
+   ! Structure type 1 (standard weir): the flux is set directly from the two water levels with
+   ! the broad-crested weir formula (free flow, or submerged when h2 > 2/3 h1).
+   !
+   ! Structure type 2 (inertial weir, weir_formulation = inertial): the flux over the weir
+   ! follows its own momentum equation,
+   !
+   !    dq/dt = g * h1 * dh / dx - r * |q| * q ,
+   !
+   ! with h1 the upstream head above the crest, dh = h1 - max(h2, 0) the driving head difference
+   ! and dx the grid spacing across the weir. The resistance r is chosen such that the steady
+   ! state is the weir formula
+   !
+   !    q = Cd * 1.7049 * h1**1.5 * min(1, sqrt((1 - h2/h1) / (1 - ml))) ,
+   !
+   ! i.e. free flow up to the modular limit ml = weir_modular_limit and a square-root reduction
+   ! to zero above it. That gives r = g * max(dh, (1 - ml) * h1) / (dx * (Cd * 1.7049 * h1)**2),
+   ! which stays finite when the two levels approach each other. The flux is updated as the
+   ! fluxes at regular uv points, with the resistance implicit:
+   !
+   !    q_new = (q_old + g * h1 * dh / dx * dt) / (1 + r * dt * |q_old|) .
+   !
+   ! Input:
+   !   dt : time step [s]
    !
    ! Called from: sfincs_update (sfincs_lib)
    !
@@ -728,14 +754,28 @@
    real*4                       :: h1
    real*4                       :: h2
    real*4                       :: qstruc
+   real*4                       :: dt
+   real*4                       :: q_previous           ! flux per unit width of the previous time step (inertial weir)
+   real*4                       :: head_difference      ! driving head difference (inertial weir)
+   real*4                       :: forcing              ! pressure forcing (inertial weir)
+   real*4                       :: resistance           ! resistance coefficient (inertial weir)
+   real*4                       :: dx_inverse           ! inverse grid spacing across the structure (inertial weir)
+   integer                      :: iref
+   integer                      :: itype
+   logical                      :: is_u_point
    !
    call timer_start('structures')
    !
-   !$acc parallel, present(zs, q, uv, structure_uv_index, uv_index_z_nm, uv_index_z_nmu, structure_parameters, structure_type, structure_length)
+   !$acc parallel, present(zs, q, uv, structure_uv_index, uv_index_z_nm, uv_index_z_nmu, structure_parameters, structure_type, structure_length, &
+   !$acc                   uv_flags_iref, uv_flags_type, uv_flags_dir, dxminv, dxrinv, dyrinv, dxrinvc, dyrinvc)
    !$acc loop independent gang vector
    do istruc = 1, nrstructures
       !
       ip     = structure_uv_index(istruc)
+      !
+      ! Flux of the previous time step (compute_fluxes keeps it at structure points)
+      !
+      q_previous = q(ip)
       !
       q(ip)  = 0.0
       uv(ip) = 0.0
@@ -790,12 +830,105 @@
             endif 
             !
          case(2)
+            !
+            ! Inertial weir (see the header of this routine)
+            !
+            cweir = 1.7049
+            Cd    = structure_parameters(2, istruc)
+            !
+            if  (zsnm>zsnmu) then
+               !
+               idir = 1
+               h1   = zsnm  - structure_parameters(1, istruc)
+               h2   = zsnmu - structure_parameters(1, istruc)
+               !
+            else
+               !
+               idir = -1
+               h1   = zsnmu - structure_parameters(1, istruc)
+               h2   = zsnm  - structure_parameters(1, istruc)
+               !
+            endif
+            !
+            ! Inverse grid spacing across the structure
+            !
+            if (use_quadtree) then
+               !
+               iref  = uv_flags_iref(ip)
+               itype = uv_flags_type(ip)
+               !
+            else
+               !
+               iref  = 1
+               itype = 0
+               !
+            endif
+            !
+            is_u_point = uv_flags_dir(ip) == 0
+            !
+            if (crsgeo) then
+               !
+               dx_inverse = merge(dxminv(ip), dyrinv(iref), is_u_point)
+               !
+            else
+               !
+               dx_inverse = merge(dxrinv(iref), dyrinv(iref), is_u_point)
+               !
+               ! Fine to coarse or coarse to fine: the cell centres are 1.5 fine cells apart
+               !
+               dx_inverse = merge(dx_inverse, merge(dxrinvc(iref), dyrinvc(iref), is_u_point), itype == 0)
+               !
+            endif
+            !
+            ! Previous flux per unit width over the structure, signed
+            !
+            if (structure_length(istruc) > 1.0e-6) then
+               !
+               q_previous = q_previous / structure_length(istruc)
+               !
+            else
+               !
+               q_previous = 0.0
+               !
+            endif
+            !
+            if (h1 > 1.0e-4) then
+               !
+               head_difference = h1 - max(h2, 0.0)
+               forcing         = 9.81 * h1 * head_difference * dx_inverse * idir
+               resistance      = 9.81 * max(head_difference, (1.0 - weir_modular_limit) * h1) * dx_inverse / (Cd * cweir * h1)**2
+               !
+               qstruc = (q_previous + forcing * dt) / (1.0 + resistance * dt * abs(q_previous))
+               !
+            else
+               !
+               qstruc = 0.0
+               !
+            endif
+            !
+            ! The flux is signed for this type
+            !
+            idir = 1
+            !
          case(3)
       end select
-      !         
+      !
       qstruc = qstruc * structure_length(istruc)
       !
       q(ip)  = qstruc*idir ! Add relaxation here !!!
+      !
+      ! Velocity over the crest of an inertial weir (flux over the upstream head above the
+      ! crest), so that neighbouring uv points can use it. The standard weir keeps uv = 0.
+      !
+      if (structure_type(istruc) == 2) then
+         !
+         if (h1 > 1.0e-4) then
+            !
+            uv(ip) = q(ip) / max(h1, 0.01)
+            !
+         endif
+         !
+      endif
       !
    enddo
    !$acc end parallel

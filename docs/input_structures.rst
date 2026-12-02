@@ -90,6 +90,25 @@ A distinction is made between free (modular) flow and submerged flow, using a br
 
 where :math:`h_1 = \max(z_{s,\text{up}} - z_\text{weir},\, 0)` is the head above the crest on the upstream side, :math:`h_2 = \max(z_{s,\text{dn}} - z_\text{weir},\, 0)` is the head on the downstream side, :math:`z_\text{weir}` is the user-supplied crest elevation, :math:`C_d` is the user-supplied discharge coefficient (0.6 is a typical value), and :math:`g = 9.81` m/s². The discharge :math:`q` is per unit width; SFINCS multiplies by the length of the weir segment inside each grid cell. The constant 1.7049 is :math:`\tfrac{2}{3}\sqrt{\tfrac{2}{3} g}`, the standard broad-crested free-flow coefficient.
 
+**Inertial weir (weir_formulation = inertial)**
+
+With the standard formulation above, the flux is set directly from the two water levels. When the downstream level comes close to the upstream level (submerged flow) a small change in level then gives a large change in flux, and the discharge over the weir can drop abruptly or become irregular.
+From **SFINCS v2.5.1 onwards** the flux can instead follow its own momentum equation, like the fluxes between regular grid cells, by setting ``weir_formulation = inertial`` in ``sfincs.inp``:
+
+.. math::
+
+   \frac{\partial q}{\partial t} = g\, h_1\, \frac{\Delta h}{\Delta x} - r\, |q|\, q, \qquad
+   \Delta h = h_1 - \max(h_2, 0), \qquad
+   r = \frac{g\, \max\!\left(\Delta h,\, (1 - m)\, h_1\right)}{\Delta x \left(C_d \cdot 1.7049 \cdot h_1\right)^2}
+
+with :math:`\Delta x` the grid spacing across the weir and :math:`m` the modular limit, ``weir_modular_limit`` (default 0.8). The resistance :math:`r` is chosen such that the steady state is
+
+.. math::
+
+   q = C_d \cdot 1.7049 \cdot h_1^{3/2} \cdot \min\!\left(1,\ \sqrt{\frac{1 - h_2 / h_1}{1 - m}}\right)
+
+that is, free flow up to :math:`h_2 / h_1 = m` and a gradual reduction to zero above it. The weir file and the discharge coefficient are the same as for the standard formulation. The setting applies to all weirs in the model.
+
 Each point in the weir file carries its x and y location, the crest elevation z, and the :math:`C_d` coefficient.
 The supplied polylines are snapped onto the SFINCS grid within the model.
 While running SFINCS, the number of structure uv-points found (after snapping) is displayed, e.g.::

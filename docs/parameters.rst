@@ -317,6 +317,18 @@ More parameters for model input (only for advanced users)
 	  :default:		0
 	  :min:			0
 	  :max:			1
+	weir_formulation - added from SFINCS v2.5.1 onwards
+	  :description:		Formulation of the flux over weirs (weirfile). 'standard': the flux is set directly from the water levels on both sides with the broad-crested weir formula. 'inertial': the flux over the weir follows its own momentum equation, with the weir formula as its steady state; the discharge then changes gradually when the downstream water level comes close to the upstream level. See 'Structures'.
+	  :units:		-
+	  :default:		standard
+	  :min:			standard
+	  :max:			inertial
+	weir_modular_limit - added from SFINCS v2.5.1 onwards
+	  :description:		Only for 'weir_formulation = inertial'. Ratio of the downstream to the upstream head above the crest above which the flow over a weir is submerged. Below it the discharge is that of free flow; above it the discharge is reduced, down to zero for equal water levels. With 0.667 the reduction starts where it does in the standard formulation; a higher value is closer to a levee that is part of the bed level.
+	  :units:		-
+	  :default:		0.8
+	  :min:			0
+	  :max:			0.99
 	structure_relax
 	  :description:		Relaxation time constant for drainage structure discharges: the discharge follows the structure formula with a first-order lag of about structure_relax seconds (alpha = dt / (structure_relax + dt)). 0 disables the relaxation.
 	  :units:		s
