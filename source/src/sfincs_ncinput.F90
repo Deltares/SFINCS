@@ -43,7 +43,7 @@ module sfincs_ncinput
    !
    !   read_netcdf_quadtree_to_sfincs(ncfile, varname, var)
    !     Read a real*4 cell variable from a quadtree netCDF file and map it to the active
-   !     SFINCS cells.
+   !     SFINCS cells. Stops if the variable has NaN values in active cells.
    !     Called from: initialize_roughness (sfincs_domain),
    !       initialize_storage_volume (sfincs_domain),
    !       initialize_bucket_model (sfincs_infiltration),
@@ -53,8 +53,20 @@ module sfincs_ncinput
    !
    !   read_netcdf_quadtree_to_sfincs_real8(ncfile, varname, var)
    !     Read a real*8 cell variable from a quadtree netCDF file and map it to the active
-   !     SFINCS cells.
+   !     SFINCS cells. Stops if the variable has NaN values in active cells.
    !     Called from: set_initial_conditions (sfincs_initial_conditions)
+   !
+   !   is_nan_real4(x)
+   !     True if a real*4 value is NaN (bit-pattern test).
+   !     Called from: read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
+   !       read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput),
+   !       read_netcdf_quadtree_to_snapwave (snapwave_ncinput)
+   !
+   !   stop_on_nan_values(ncfile, varname, nr_nan, cells)
+   !     Stop SFINCS if a quadtree netCDF input variable has NaN values in the used cells.
+   !     Called from: read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
+   !       read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput),
+   !       read_netcdf_quadtree_to_snapwave (snapwave_ncinput)
    !
    !   read_netcdf_quadtree_integer(ncfile, varname, var)
    !     Read an integer cell variable from a quadtree netCDF file and map it to the active
@@ -675,14 +687,17 @@ module sfincs_ncinput
       character*256, intent(in)            :: varname
       real*4, dimension(np), intent(inout) :: var
       !
-      integer                              :: nm, ip
+      integer                              :: nm, ip, nr_nan
       real*4, dimension(:,:), allocatable  :: vartmp
       !
       allocate(vartmp(quadtree_nr_points, 1))
       !
       call read_netcdf_quadtree_values(ncfile, varname, 1, vartmp)
       !
-      ! Map quadtree to sfincs variable
+      ! Map quadtree to sfincs variable, and count NaN values in active cells (NaN outside the
+      ! active cells is allowed)
+      !
+      nr_nan = 0
       !
       do ip = 1, quadtree_nr_points
          !
@@ -692,11 +707,15 @@ module sfincs_ncinput
             !
             var(nm) = vartmp(ip, 1)
             !
+            if (is_nan_real4(vartmp(ip, 1))) nr_nan = nr_nan + 1
+            !
          endif
          !
       enddo
       !
       deallocate(vartmp)
+      !
+      call stop_on_nan_values(ncfile, varname, nr_nan, 'active cells')
       !
    end subroutine read_netcdf_quadtree_to_sfincs
    !
@@ -724,14 +743,17 @@ module sfincs_ncinput
       character*256, intent(in)            :: varname
       real*8, dimension(np), intent(inout) :: var
       !
-      integer                              :: nm, ip
+      integer                              :: nm, ip, nr_nan
       real*4, dimension(:,:), allocatable  :: vartmp
       !
       allocate(vartmp(quadtree_nr_points, 1))
       !
       call read_netcdf_quadtree_values(ncfile, varname, 1, vartmp)
       !
-      ! Map quadtree to sfincs variable
+      ! Map quadtree to sfincs variable, and count NaN values in active cells (NaN outside the
+      ! active cells is allowed)
+      !
+      nr_nan = 0
       !
       do ip = 1, quadtree_nr_points
          !
@@ -741,13 +763,77 @@ module sfincs_ncinput
             !
             var(nm) = vartmp(ip, 1)
             !
+            if (is_nan_real4(vartmp(ip, 1))) nr_nan = nr_nan + 1
+            !
          endif
          !
       enddo
       !
       deallocate(vartmp)
       !
+      call stop_on_nan_values(ncfile, varname, nr_nan, 'active cells')
+      !
    end subroutine read_netcdf_quadtree_to_sfincs_real8
+   !
+   !
+   elemental logical function is_nan_real4(x)
+      !
+      ! True if x is NaN. NaN is detected from the bit pattern (exponent all ones, non-zero
+      ! mantissa), so the test does not depend on floating-point compiler settings and does not
+      ! need ieee_arithmetic (which gives a link error in the Visual Studio ifx build).
+      !
+      ! Input:
+      !   x : real*4 value
+      !
+      ! Called from: read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
+      !   read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput),
+      !   read_netcdf_quadtree_to_snapwave (snapwave_ncinput)
+      !
+      implicit none
+      !
+      real*4, intent(in)            :: x
+      !
+      integer*4, parameter          :: sign_off = 2147483647 ! Z'7FFFFFFF', all bits except the sign bit
+      integer*4, parameter          :: exp_ones = 2139095040 ! Z'7F800000', exponent all ones (infinity)
+      !
+      is_nan_real4 = iand(transfer(x, 0_4), sign_off) > exp_ones
+      !
+   end function is_nan_real4
+   !
+   !
+   subroutine stop_on_nan_values(ncfile, varname, nr_nan, cells)
+      !
+      ! Stop SFINCS with a clear message if a variable read from a quadtree netCDF file contains
+      ! NaN values in the cells or nodes that the model uses (NaN elsewhere is allowed).
+      !
+      ! Input:
+      !   ncfile  : name of the netCDF file
+      !   varname : name of the variable in the file
+      !   nr_nan  : number of NaN values found in the used cells or nodes
+      !   cells   : description of those cells or nodes, used in the message
+      !
+      ! Called from: read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
+      !   read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput),
+      !   read_netcdf_quadtree_to_snapwave (snapwave_ncinput)
+      !
+      use sfincs_error
+      !
+      implicit none
+      !
+      character*256, intent(in)    :: ncfile
+      character*256, intent(in)    :: varname
+      integer, intent(in)          :: nr_nan
+      character(len=*), intent(in) :: cells
+      !
+      if (nr_nan > 0) then
+         !
+         write(logstr,'(a,a,a,a,a,i0,a,a,a)')'netcdf input file ', trim(ncfile), ' variable ', trim(varname), &
+                                             ' contains ', nr_nan, ' NaN values in ', cells, ' !'
+         call stop_sfincs(trim(logstr), 1)
+         !
+      endif
+      !
+   end subroutine stop_on_nan_values
    !
    !
    subroutine read_netcdf_quadtree_integer(ncfile, varname, var)
