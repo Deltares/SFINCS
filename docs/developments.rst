@@ -16,6 +16,27 @@ See the legend for more details regarding the GA/Stable/Prototype/Concept status
 
    Overview of SFINCS development status 2026.02 Release
 
+Branching and release workflow
+-----
+
+To make sure that new functionality only becomes available to users once it has been tested sufficiently, SFINCS development follows the branching and release workflow below:
+
+* **Topic branches:** larger developments are collected on long-lived topic branches (e.g. ``stable_snapwave_version``, ``improved_sfincs_snapwave``, ``groundwater``, ``urban``), each with one owner. Smaller feature PRs are merged into these topic branches, and each topic branch has a draft PR to ``main`` that stays open during the year.
+* **main:** only bugfixes, documentation changes and urgent requests are merged directly into ``main``, so that ``main`` is always releasable. After several of these, a patch release is tagged (e.g. v2.5.1), after which ``main`` is merged into every topic branch to keep them up to date.
+* **Releases:** at the time of a release (e.g. 2027.01), topic branches that meet the Definition of Done (testbed green, baselines stored, documentation, HydroMT-SFINCS support and review) are merged into ``main`` one at a time. After a release-candidate period in which ``main`` is frozen and the full testbed is run (Windows / CPU / GPU), the new release is tagged. Topics that are not done yet stay on their topic branch until the next release.
+
+.. figure:: ./figures/sfincs_workflow_flowchart.png
+   :width: 600px
+   :align: center
+
+   SFINCS branching and release workflow
+
+.. figure:: ./figures/sfincs_release_year.png
+   :width: 700px
+   :align: center
+
+   Example of one release year: topic branches grow on their own branches, while main stays releasable
+
 Known issues
 -----
 
