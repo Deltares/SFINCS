@@ -1032,14 +1032,19 @@ contains
          !
          if (nm_s1 > 0 .and. nm_s2 > 0) then
             !
-            cell_count(nm_s1) = cell_count(nm_s1) + 1
-            cell_count(nm_s2) = cell_count(nm_s2) + 1
-            !
             if (nm_s1 == nm_s2) then
+               !
+               ! Moves no water (skipped in update_src_structures) and does not
+               ! take a share of the donor volume of its cell
                !
                write(logstr,'(a,a,a)') 'Warning ! Both endpoints of structure "', trim(src_struc_name(istruc)), &
                     '" are in the same grid cell; it moves no water'
                call write_log(logstr, 0)
+               !
+            else
+               !
+               cell_count(nm_s1) = cell_count(nm_s1) + 1
+               cell_count(nm_s2) = cell_count(nm_s2) + 1
                !
             endif
             !
@@ -1169,7 +1174,10 @@ contains
          nm_s1 = src_struc_nm_s1(istruc)
          nm_s2 = src_struc_nm_s2(istruc)
          !
-         if (nm_s1 > 0 .and. nm_s2 > 0) then
+         ! A structure with both end points in the same grid cell moves no water (see the
+         ! warning in set_src_struc_inertia_and_sharing) and is skipped
+         !
+         if (nm_s1 > 0 .and. nm_s2 > 0 .and. nm_s1 /= nm_s2) then
             !
             ! Ordered gate-rule list (any structure type).
             !

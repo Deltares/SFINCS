@@ -283,7 +283,7 @@ From **SFINCS v2.5.1 onwards** this law is the steady state of an update that in
    \frac{L}{g A} \frac{dQ}{dt} = \Delta h - \frac{Q |Q|}{c_f^2}, \qquad
    Q^{n+1} = \frac{Q^n + K \, \Delta t \, \Delta h}{1 + K \, \Delta t \, |Q^n| / c_f^2}, \qquad K = \frac{g A}{L}
 
-with :math:`A` the flow area of the barrel (``area``) and :math:`L` its length (``length``). The square-root law has an infinite slope at :math:`\Delta h = 0`, so that without inertia the discharge can flip sign every time step once the water levels on both sides have become equal. With inertia the discharge changes gradually and the flipping disappears; the discharge in steady flow is not changed. If ``area`` is not given it is derived from the flow coefficient as :math:`A = c_f \sqrt{k / 2g}` with a loss coefficient :math:`k = 1.5`; if ``length`` is not given the distance between the two end points is used. Both only set how fast the discharge responds.
+with :math:`A` the flow area of the barrel (``area``) and :math:`L` its length (``length``). The square-root law has an infinite slope at :math:`\Delta h = 0`, so that without inertia the discharge can flip sign every time step once the water levels on both sides have become equal. With inertia the discharge changes gradually and the flipping disappears; the discharge in steady flow is not changed. If ``area`` is not given it is derived from the flow coefficient as :math:`A = c_f \sqrt{k / 2g}` with a loss coefficient :math:`k = 1.5`; if ``length`` is not given the distance between the two end points is used, with a lower bound of 1 m. Both only set how fast the discharge responds.
 
 .. list-table::
    :header-rows: 1
@@ -300,7 +300,7 @@ with :math:`A` the flow area of the barrel (``area``) and :math:`L` its length (
      - Flow area :math:`A` of the barrel (m\ :sup:`2`), used for the inertia. Default: derived from ``flow_coef``. From SFINCS v2.5.1 onwards.
    * - length
      - real
-     - Barrel length :math:`L` (m), used for the inertia. Default: the distance between ``src_1`` and ``src_2``. From SFINCS v2.5.1 onwards.
+     - Barrel length :math:`L` (m), used for the inertia. Default: the distance between ``src_1`` and ``src_2``, with a lower bound of 1 m. From SFINCS v2.5.1 onwards.
 
 All common keys are accepted. Set ``direction = "positive"`` (or use ``type = "check_valve"``) to block backflow.
 
@@ -372,7 +372,7 @@ From **SFINCS v2.5.1 onwards** the outlet-control discharge is the steady state 
      - Discharge coefficient :math:`c_f`, used for inlet control and as the lumped entrance/exit loss :math:`1/c_f^2` in outlet control. Default: **0.6**.
    * - length
      - real
-     - Barrel length :math:`L` (m) for the Manning friction loss and for the inertia. Default: **0.0** (no friction loss; the distance between ``src_1`` and ``src_2`` is then used for the inertia).
+     - Barrel length :math:`L` (m) for the Manning friction loss and for the inertia. Default: **0.0** (no friction loss; the distance between ``src_1`` and ``src_2``, with a lower bound of 1 m, is then used for the inertia).
    * - mannings_n
      - real
      - Manning roughness :math:`n` of the barrel (s/m\ :sup:`1/3`). Default: **0.013** (concrete).
@@ -631,7 +631,9 @@ A gate that is closed during a fixed time window and open otherwise:
 
 **Limit on the water taken from a cell**
 
-A structure cannot take more than half of the water volume of its donor cell in one time step. From **SFINCS v2.5.1 onwards** this half is shared equally between all structures that are connected to the same cell, so that several structures together cannot empty it. The number of structures in the busiest end cell of each structure is written to the log file ("structures in cell"). A structure with both end points in the same grid cell moves no water; a warning is written to the log file.
+A structure cannot take more than half of the water volume of its donor cell in one time step. From **SFINCS v2.5.1 onwards** this half is shared equally between all structures that are connected to the same cell, so that several structures together cannot empty it. The number of structures in the busiest end cell of each structure is written to the log file ("structures in cell"). A structure with both end points in the same grid cell moves no water and does not count as a structure in that cell; a warning is written to the log file.
+
+The discharge through a structure is not stored in the restart file: after a restart every structure starts from zero discharge and takes the response time of its barrel (or the relaxation time below) to come back.
 
 **Discharge relaxation: structure_relax**
 
