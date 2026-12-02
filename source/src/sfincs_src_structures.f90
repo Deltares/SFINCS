@@ -148,6 +148,7 @@ module sfincs_src_structures
    private :: parse_structure_type, parse_direction, parse_shape, parse_operation, to_lower, check_required
    private :: convert_legacy_to_toml
    private :: write_src_structures_log_summary
+   private :: set_src_struc_inertia_and_sharing
    !
    ! Structure type codes
    !
@@ -1053,11 +1054,15 @@ contains
          if (src_struc_type(istruc) == structure_culvert_simple) then
             !
             if (src_struc_length(istruc) <= 0.0) then
+               !
                src_struc_length(istruc) = max(src_struc_distance(istruc), 1.0)
+               !
             endif
             !
             if (src_struc_area(istruc) <= 0.0) then
+               !
                src_struc_area(istruc) = src_struc_flow_coef(istruc) * sqrt(culvert_simple_loss_coef / (2.0 * g))
+               !
             endif
             !
          endif
@@ -1070,7 +1075,9 @@ contains
          nm_s2 = src_struc_nm_s2(istruc)
          !
          if (nm_s1 > 0 .and. nm_s2 > 0) then
+            !
             src_struc_n_shared(istruc) = max(cell_count(nm_s1), cell_count(nm_s2), 1)
+            !
          endif
          !
       enddo
@@ -1637,15 +1644,23 @@ contains
             ! cell, so that several structures cannot overdraw it together.
             !
             if (qq > 0.0) then
+               !
                nm_donor = nm_s1
+               !
             else
+               !
                nm_donor = nm_s2
+               !
             endif
             !
             if (subgrid) then
+               !
                donor_volume = z_volume(nm_donor)
+               !
             else
+               !
                donor_volume = (real(zs(nm_donor), 4) - zb(nm_donor)) * cell_area(z_flags_iref(nm_donor))
+               !
             endif
             !
             donor_q_max = donor_volume_fraction * max(donor_volume, 0.0) / (src_struc_n_shared(istruc) * dt)
