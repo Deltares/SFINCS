@@ -101,7 +101,7 @@ From **SFINCS v2.5.1 onwards** the flux can instead follow its own momentum equa
    \Delta h = h_1 - \max(h_2, 0), \qquad
    r = \frac{g\, \max\!\left(\Delta h,\, (1 - m)\, h_1\right)}{\Delta x \left(C_d \cdot 1.7049 \cdot h_1\right)^2}
 
-with :math:`\Delta x` the grid spacing across the weir and :math:`m` the modular limit, ``weir_modular_limit`` (default 0.8). The resistance :math:`r` is chosen such that the steady state is
+with :math:`\Delta x` the grid spacing across the weir and :math:`m` the modular limit, ``weir_modular_limit`` (default 0.9). The resistance :math:`r` is chosen such that the steady state is
 
 .. math::
 

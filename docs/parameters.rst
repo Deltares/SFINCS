@@ -324,9 +324,9 @@ More parameters for model input (only for advanced users)
 	  :min:			standard
 	  :max:			inertial
 	weir_modular_limit - added from SFINCS v2.5.1 onwards
-	  :description:		Only for 'weir_formulation = inertial'. Ratio of the downstream to the upstream head above the crest above which the flow over a weir is submerged. Below it the discharge is that of free flow; above it the discharge is reduced, down to zero for equal water levels. With 0.667 the reduction starts where it does in the standard formulation; a higher value is closer to a levee that is part of the bed level.
+	  :description:		Only for 'weir_formulation = inertial'. Ratio of the downstream to the upstream head above the crest above which the flow over a weir is submerged. Below it the discharge is that of free flow; above it the discharge is reduced, down to zero for equal water levels. With 0.667 the reduction starts where it does in the standard formulation; the default of 0.9 is close to what the model computes for a levee with gentle slopes that is part of the bed level.
 	  :units:		-
-	  :default:		0.8
+	  :default:		0.9
 	  :min:			0
 	  :max:			0.99
 	structure_relax

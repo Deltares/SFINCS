@@ -210,7 +210,7 @@ contains
       call get_keyword(500, 'wiggle_facmin',                   wiggle_facmin,                   0.1)               ! lower bound of the under-relaxation factor (-), 0 to 1 (only with wiggle_detect = 0)
       call get_keyword(500, 'wiggle_detect',                   wiggle_detect,                   .true.)            ! wiggle suppression method: 1 = original limiter, 0 = under-relaxation with the wet fraction
       call get_keyword(500, 'weir_formulation',                weirstr,                         'standard')        ! weir formulation ('standard' = flux set from the two water levels, 'inertial' = momentum equation at the weir)
-      call get_keyword(500, 'weir_modular_limit',              weir_modular_limit,              0.8)               ! inertial weir: ratio of downstream to upstream head above the crest above which the flow is submerged (-), 0 to 1
+      call get_keyword(500, 'weir_modular_limit',              weir_modular_limit,              0.9)               ! inertial weir: ratio of downstream to upstream head above the crest above which the flow is submerged (-), 0 to 1
       call get_keyword(500, 'cbrt',                            cbrtstr,                         'exact')           ! cube root hu**(1/3) in the friction term ('exact', or 'fast' = approximation, at most 0.13 % too high)
       call get_keyword(500, 'uvlim',                           uvlim,                           10.0)              ! clipping velocity for momentum (m/s)
       call get_keyword(500, 'uvmax',                           uvmax,                           1000.0)            ! error-trigger velocity for momentum (m/s)
