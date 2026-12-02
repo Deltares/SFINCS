@@ -870,6 +870,10 @@
                !
                dx_inverse = merge(dxminv(ip), dyrinv(iref), is_u_point)
                !
+               ! Fine to coarse or coarse to fine: the cell centres are 1.5 fine cells apart
+               !
+               dx_inverse = merge(dx_inverse, dx_inverse / 1.5, itype == 0)
+               !
             else
                !
                dx_inverse = merge(dxrinv(iref), dyrinv(iref), is_u_point)
