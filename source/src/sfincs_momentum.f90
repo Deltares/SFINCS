@@ -750,19 +750,23 @@ contains
                endif
                !
             endif            
-            !
-            ! Compute new flux for this uv point (Bates et al., 2010)
             ! 
-            ! At a slope-driven face it is the velocity of the previous time step that is carried
-            ! over, not the flux: the flux then follows the depth of the upwind cell at once.
-            ! With the flux carried over, a face that drains its upwind cell keeps the flux of the
-            ! deeper cell for one more time step and the flux alternates between two values.
-            !
-            q_vel = uv0(ip) * hu
-            qsm   = qsm + slope_weight * (q_vel - qsm)
-            qfr   = qfr + slope_weight * merge(abs(q_vel) - abs(qx_nm), 0.0, kfuv(ip) == 1)
+            if (slope_driven_flow) then
+               !
+               ! At a slope-driven face it is the velocity of the previous time step that is carried
+               ! over, not the flux: the flux then follows the depth of the upwind cell at once.
+               ! With the flux carried over, a face that drains its upwind cell keeps the flux of the
+               ! deeper cell for one more time step and the flux alternates between two values.
+               !
+               q_vel = uv0(ip) * hu
+               qsm   = qsm + slope_weight * (q_vel - qsm)
+               qfr   = qfr + slope_weight * merge(abs(q_vel) - abs(qx_nm), 0.0, kfuv(ip) == 1)
+               !
+            endif
             !
             hu73 = hu * hu_fric * hu13   ! hu**(7/3); hu * hu_fric**(4/3) at a slope-driven face
+            !
+            ! Compute new flux for this uv point (Bates et al., 2010)
             !
             q(ip) = (qsm + frc * dt) / (1.0 + gnavg2 * dt * qfr / hu73)
             !
