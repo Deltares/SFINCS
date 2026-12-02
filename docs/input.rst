@@ -207,12 +207,17 @@ Mask file
 ^^^^^
 
 To distinguish active from inactive areas and cells where boundary conditions need to be forced, a mask file needs to be supplied.
-This mask indicates for every cell whether it is an inactive cell (msk=0), active cell (msk=1), boundary cell (msk=2) or outflow boundary cell msk=3).
+This mask indicates for every cell whether it is an inactive cell (msk=0), active cell (msk=1), water level boundary cell (msk=2), outflow boundary cell (msk=3), downstream river boundary cell (msk=5) or Neumann boundary cell (msk=6).
 Setting the value per cell allows great flexibility in optimising the model domain and thereby reducing the computational runtime as much as possible.
 Cells with a value of 0 are inactive and no fluxes from/to these cells are calculated.
 If boundary water levels are supplied, these are only forced to the cells with a value of 2. 
 At outflow cells (msk=3), the water level is not forced, but water depth at that cell is artificially kept at zero (no water).
 Cells with a value of 1 are normal active cells, where the water level is calculated and fluxes are calculated to/from these cells.
+At downstream river boundary cells (msk=5), the water level is taken from an internal point in the model, corrected for the river slope; these cells require a 'bdrfile'.
+At Neumann boundary cells (msk=6), a zero water level gradient is imposed: the water level is taken from the neighbouring active cell (msk=1), and no input file is needed.
+A Neumann cell without an open face to an active cell (msk=1) is made inactive, with a warning.
+Neumann cells are meant for straight boundaries, where each cell has one open face to an active cell: with more than one (a staircase boundary, or a coarse Neumann cell next to two finer active cells in a quadtree grid), the zero gradient is only imposed at one of the faces and SFINCS gives a warning.
+Any other positive mask value (including 4, which SFINCS uses internally for wave maker cells) stops the model with an error.
 The file can be made with the HydroMT-SFINCS function 'mask.create_active' to define what cells should be active.
 And afterwards with the function 'mask.create_boundary' to define of the active cells which ones are boundary or outflow cells.
 
@@ -274,7 +279,7 @@ The SFINCS model functionality has been extended so that SFINCS can also calcula
 Hereby high-resolution elevation data is used to derive relations between the water level and the volume in a cell to do the continuity update, and a representative water depth used to calculate momentum fluxes.
 The derivation of these subgrid tables is a pre-processing step outside of the model, that only needs to be done once!
 The advantage of the subgrid version of SFINCS is that generally one can compute on coarser grid sizes, while still having accurate results utilizing the high-resolution elevation data to its full potential.
-Recommended Netcdf file input option available from SFINCS 2024.01 release onwards as in Van Ormondt et al. 2025, binary file option still possible for backwards compatability.
+Recommended Netcdf file input option available from SFINCS 2024.01 release onwards as in Van Ormondt et al. 2025, binary file option still possible for backwards compatibility.
 
 The subgrid file ('sbgfile') contains two types of tables, which are the same for a regular and a quadtree grid:
 
@@ -638,7 +643,7 @@ Storage volume
 Storage volume for green infrastructure on the 2D grid, specifies the maximum storage volume of water per grid cell in cubic meters.
 Water will be stored in this storage volume before it will contribute to surface runoff.
 
-**NOTE - Only useable in subgrid mode (on either regular or quadtree grid)**
+**NOTE - Only usable in subgrid mode (on either regular or quadtree grid)**
 
 **volfile = sfincs.vol**
 
@@ -952,7 +957,7 @@ The default value is 1.0 which is recommended for the regular version of SFINCS,
 'advection' sets whether to turn on or off the advection term used in the momentum equation, varying between the default of turned on (advection = 1, default), or off (advection = 0).
 Recommended is to turn the advection term always on.
 
-'advection_scheme' selects the advection scheme option. It is possible to select the new (2024.01 release) advection scheme using 'advection_scheme = upw1' = default, or the original implementation from Leijnse et al. (2021) can be selected as 'advection_scheme = original' for backwards compatability.  NOTE - from SFINCS 2024.01 release onwards.
+'advection_scheme' selects the advection scheme option. It is possible to select the new (2024.01 release) advection scheme using 'advection_scheme = upw1' = default, or the original implementation from Leijnse et al. (2021) can be selected as 'advection_scheme = original' for backwards compatibility.  NOTE - from SFINCS 2024.01 release onwards.
 
 'advlim' sets the possibility to limit the advection term in the momentum equation for increased stability, default is set to 1 (2025.01 release onwards).
 
@@ -965,7 +970,7 @@ Recommended is to turn the advection term always on.
 
 **friction2d**
 
-'friction2d' sets whether to include the 2D component for determining the friction term or not (default = true). Original implementation from Leijnse et al. (2021) can be selected as 'friction2d = false' for backwards compatability. NOTE - from SFINCS 2024.01 release onwards.
+'friction2d' sets whether to include the 2D component for determining the friction term or not (default = true). Original implementation from Leijnse et al. (2021) can be selected as 'friction2d = false' for backwards compatibility. NOTE - from SFINCS 2024.01 release onwards.
 
 **viscosity**
 
