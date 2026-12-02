@@ -276,6 +276,15 @@ module snapwave_windsource
       !
       pi=4.d0*atan(1.d0)
       !
+      ! No wind input for (near) calm conditions, avoids division by zero below
+      ! (u10 is 0 e.g. at SnapWave nodes without a matching SFINCS point)
+      !
+      if (u10 < 0.1) then
+         wsorE = 0.0
+         wsorA = 0.0
+         return
+      endif
+      !
       !compute dimensionless wave state, maximized by Breugem and Holthuizen fully developed sea states
       !
      
