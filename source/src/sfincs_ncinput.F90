@@ -575,6 +575,16 @@ module sfincs_ncinput
       !
       if (ndims == 1 .and. nlayers == 1) then
          !
+         ! The only dimension must be mesh2d_nFaces, not another dimension of the same length
+         !
+         if (dimids(1) /= net_file_generic%np_dimid) then
+            !
+            write(logstr,'(a,a,a,a,a)')'variable ', trim(varname), ' in netcdf input file ', trim(ncfile), &
+                                       ' does not have dimension mesh2d_nFaces !'
+            call stop_sfincs(trim(logstr), 1)
+            !
+         endif
+         !
          NF90(nf90_get_var(net_file_generic%ncid, net_file_generic%gen_varid, values(:, 1)))
          !
       elseif (ndims == 2) then
