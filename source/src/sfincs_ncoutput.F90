@@ -460,9 +460,11 @@ contains
       NF90(nf90_put_att(map_file%ncid, map_file%crs_varid, 'epsg',      epsg))
       NF90(nf90_put_att(map_file%ncid, map_file%crs_varid, 'epsg_code', 'EPSG:' // trim(epsg_code)))
       !
-      if (crsgeo) then
+      if (crsgeo .and. rotation == 0.0) then
          !
          ! CF grid mapping, so that GDAL/QGIS identifies the CRS without help.
+         ! Only for the unrotated grid, like the m/n coordinates above: the
+         ! output of a rotated grid is left as it was.
          ! Projected grids only carry the EPSG code (no proj library available
          ! to expand it); there the CRS must be assigned manually in QGIS.
          !
