@@ -298,6 +298,28 @@ contains
          !
       endif
       !
+      ! Friction factors must not be negative (NaN is already stopped by the reader)
+      !
+      if (any(fw < 0.0)) then
+         !
+         write(logstr,'(a,a,a,i0,a)')'SnapWave friction file ', trim(snapwave_fwfile), ' variable snapwave_fw has ', &
+                                     count(fw < 0.0), ' negative values at SnapWave nodes !'
+         call stop_sfincs(trim(logstr), 1)
+         !
+      endif
+      !
+      if (igwaves) then
+         !
+         if (any(fw_ig < 0.0)) then
+            !
+            write(logstr,'(a,a,a,i0,a)')'SnapWave friction file ', trim(snapwave_fwfile), ' variable snapwave_fwig has ', &
+                                        count(fw_ig < 0.0), ' negative values at SnapWave nodes !'
+            call stop_sfincs(trim(logstr), 1)
+            !
+         endif
+         !
+      endif
+      !
    else
       !
       ! Spatially-uniform bottom friction coefficients, multiplied with a ratio above rgh_lev_land

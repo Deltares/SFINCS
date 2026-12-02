@@ -481,6 +481,7 @@ module sfincs_data
       logical       :: wavemaker_random
       logical       :: wavemaker_timeseries ! a time series forced wave maker is present
       logical       :: wavemaker_snapwave   ! a SnapWave forced wave maker is present
+      logical       :: wavemaker_tpig_warning ! warning on the SnapWave IG period at the wave makers has been written
       !
       ! Wave maker forcing sources. A model may have one wave maker polyline forced by time series
       ! (wavemaker_timeseries_wvmfile) and one forced by SnapWave (wavemaker_wvmfile).
