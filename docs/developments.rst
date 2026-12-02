@@ -56,76 +56,76 @@ The status levels are the same as in the development status overview above (Conc
      - Status
      - Target release
      - Draft PR
-   * - ``enh/stable_snapwave``
-     - Stable SnapWave version
-     - tbd
-     - tbd
-     - tbd
-     - tbd
-   * - ``enh/improved_sfincs_snapwave``
-     - Improved SFINCS-SnapWave coupling
-     - tbd
-     - tbd
-     - tbd
-     - tbd
    * - ``enh/subgrid_improvements``
      - Subgrid improvements
-     - tbd
-     - tbd
-     - tbd
-     - tbd
-   * - ``enh/stable_GPU_version``
-     - Stable GPU version
-     - tbd
-     - tbd
-     - tbd
-     - tbd
-   * - ``enh/urban_flooding``
-     - Urban flooding
-     - tbd
-     - tbd
-     - tbd
-     - tbd
-   * - ``enh/groundwater``
-     - Groundwater
-     - tbd
-     - tbd
-     - tbd
-     - tbd
-   * - ``enh/dike_breaching``
-     - Dike breaching
-     - tbd
-     - tbd
-     - tbd
-     - tbd
-   * - ``enh/wave_overtopping``
-     - Wave overtopping
-     - tbd
-     - tbd
-     - tbd
-     - tbd
-   * - ``enh/vegetation``
-     - Vegetation
-     - tbd
-     - tbd
+     - MvO
+     - Prototype
      - tbd
      - tbd
    * - ``enh/improved_build_scripts``
      - Improved build scripts
+     - TL
+     - Concept
      - tbd
      - tbd
+   * - ``enh/stable_GPU_version``
+     - Stable GPU version
+     - TL
+     - Prototype
+     - 2027.02
+     - tbd
+   * - ``enh/stable_snapwave``
+     - Stable SnapWave version
+     - TL
+     - Prototype
+     - 2027.02
+     - tbd
+   * - ``enh/improved_sfincs_snapwave``
+     - Improved SFINCS-SnapWave coupling
+     - TL
+     - Concept
+     - tbd
+     - tbd
+   * - ``enh/urban_flooding``
+     - Urban flooding
+     - RdG
+     - Concept
+     - tbd
+     - tbd
+   * - ``enh/groundwater``
+     - Groundwater
+     - KN
+     - Concept
+     - tbd
+     - tbd
+   * - ``enh/dike_breaching``
+     - Dike breaching
+     - KvA
+     - Prototype
+     - tbd
+     - tbd
+   * - ``enh/wave_overtopping``
+     - Wave overtopping
+     - TL
+     - Concept
+     - tbd
+     - tbd
+   * - ``enh/vegetation``
+     - Vegetation
+     - TL
+     - Concept
      - tbd
      - tbd
    * - ``enh/improved_structures``
      - Improved structures
-     - tbd
-     - tbd
+     - TL
+     - Concept
      - tbd
      - tbd
    * - ``enh/nonhydrostatic_tsunami``
      - Non-hydrostatic tsunami modelling
-     - tbd
-     - tbd
+     - MvO
+     - Prototype
      - tbd
      - tbd
 
