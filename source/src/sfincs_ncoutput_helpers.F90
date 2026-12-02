@@ -891,12 +891,18 @@ contains
       use sfincs_data, only: use_quadtree, rotation
 
       integer, intent(in) :: varid
+      !
       if (use_quadtree) then
+         !
          NF90(nf90_put_att(map_file%ncid, varid, 'mesh',     'mesh2d'))
          NF90(nf90_put_att(map_file%ncid, varid, 'location', 'face'))
+         !
       elseif (rotation == 0.0) then
+         !
          NF90(nf90_put_att(map_file%ncid, varid, 'grid_mapping', 'crs'))
+         !
       endif
+      !
    end subroutine add_ugrid_face_attrs
 
    subroutine def_mesh2d_node_coord(axis, varid)
@@ -1015,26 +1021,41 @@ contains
       character(len=32) :: units, std_name, long_name, axis_str
       !
       if (axis == 'x') then
+         !
          axis_str  = 'X'
          long_name = 'x coordinate of cell centre'
+         !
          if (crsgeo) then
+            !
             units    = 'degrees_east'
             std_name = 'longitude'
+            !
          else
+            !
             units    = 'm'
             std_name = 'projection_x_coordinate'
+            !
          endif
+         !
       else
+         !
          axis_str  = 'Y'
          long_name = 'y coordinate of cell centre'
+         !
          if (crsgeo) then
+            !
             units    = 'degrees_north'
             std_name = 'latitude'
+            !
          else
+            !
             units    = 'm'
             std_name = 'projection_y_coordinate'
+            !
          endif
+         !
       endif
+      !
       NF90(nf90_def_var(map_file%ncid, name, NF90_DOUBLE, (/dimid/), varid))
       NF90(nf90_put_att(map_file%ncid, varid, 'units',         trim(units)))
       NF90(nf90_put_att(map_file%ncid, varid, 'standard_name', trim(std_name)))
