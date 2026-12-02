@@ -705,7 +705,7 @@
    
    subroutine compute_fluxes_over_structures(dt)
    !
-   ! Computes fluxes over structures (THIS HAS TO BE SERIOUSLY IMPROVED!!!)
+   ! Computes fluxes over structures (recommended to use improved inertial formulation)
    !
    ! Structure type 1 (standard weir): the flux is set directly from the two water levels with
    ! the broad-crested weir formula (free flow, or submerged when h2 > 2/3 h1).
