@@ -130,6 +130,7 @@ module sfincs_data
       real*4 horton_kr_kd
       real*4 btrelax
       real*4 structure_relax
+      real*4 weir_modular_limit                  ! inertial weir: ratio of downstream to upstream head above which the flow is submerged
       real*4 wiggle_factor
       real*4 wiggle_threshold
       real*4 wiggle_facmin
@@ -292,6 +293,7 @@ module sfincs_data
       logical       :: wiggle_suppression
       logical       :: wiggle_detect
       logical       :: advection_bank_correction ! weight the partner faces in the advection stencil with their depth/flux ratio (free slip at dry or shallow partners)
+      logical       :: weir_inertial             ! weirs follow their own momentum equation (keyword weir_formulation = inertial), otherwise the flux is set from the water levels
       logical       :: cbrt_fast                 ! fast approximation of hu**(1/3) in the friction term (keyword cbrt = fast), otherwise exact
       logical       :: store_dynamic_bed_level
       logical       :: nonhydrostatic
