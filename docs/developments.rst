@@ -19,6 +19,8 @@ See the legend for more details regarding the GA/Stable/Prototype/Concept status
 Branching and release workflow
 -----
 
+**Proposed update branching and release workflow for 2027 and onward.**
+
 To make sure that new functionality only becomes available to users once it has been tested sufficiently, SFINCS development follows the branching and release workflow below:
 
 * **Topic branches:** larger developments are collected on long-lived topic branches (e.g. ``stable_snapwave_version``, ``improved_sfincs_snapwave``, ``groundwater``, ``urban``), each with one owner. Smaller feature PRs are merged into these topic branches, and each topic branch has a draft PR to ``main`` that stays open during the year.
