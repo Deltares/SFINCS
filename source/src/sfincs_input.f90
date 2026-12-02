@@ -214,6 +214,9 @@ contains
       call get_keyword(500, 'friction2d',                      friction2d,                      .true.)            ! apply friction at every UV point (true) or cell-wise (false)
       call get_keyword(500, 'advection_mask',                  advection_mask,                  .true.)            ! switch off advection at uv points next to open boundary and wave maker points
       call get_keyword(500, 'advection_bank_correction',       advection_bank_correction,       .false.)           ! weight the partner faces in the advection stencil with their depth/flux ratio
+      call get_keyword(500, 'slope_driven_flow',               slope_driven_flow,               .false.)           ! slope-driven flow at subgrid faces where a sheet leaves a cell over its low edge
+      call get_keyword(500, 'slope_driven_ratio0',             slope_driven_ratio0,             1.0)               ! slope ratio at which the regime weight is 0.5 (-)
+      call get_keyword(500, 'slope_driven_hmin',               slope_driven_hmin,               0.01)              ! floor on the wet depth used in the slope ratio (m)
       call get_keyword(500, 'nuviscfac',                       nuviscfac,                       100.0)             ! multiplier on nuvisc near "difficult" points
       call get_keyword(500, 'nonh',                            nonhydrostatic,                  .false.)           ! enable non-hydrostatic pressure corrector
       call get_keyword(500, 'nh_fnudge',                       nh_fnudge,                       0.9)               ! non-hydrostatic nudging factor
@@ -647,6 +650,26 @@ contains
                         'Use cbrt = fast for a fast approximation instead. The simulation will continue.', 1)
          !
       endif
+      !
+      ! Slope-driven flow (subgrid only). Whether the subgrid file contains bed slopes is checked
+      ! in read_subgrid_file.
+      !
+      if (slope_driven_flow) then
+         !
+         if (.not. subgrid) then
+            !
+            call stop_sfincs('slope_driven_flow requires a subgrid model (sbgfile)!', 1)
+            !
+         endif
+         !
+         call write_log('Info    : turning on slope-driven flow', 0)
+         !
+      endif
+      !
+      ! The wet-area fraction of the cells is used by the under-relaxation method of the wiggle
+      ! suppression (wiggle_detect = 0) and by the slope-driven flow option
+      !
+      compute_wetfrac = (wiggle_suppression .and. .not. wiggle_detect) .or. slope_driven_flow
       !
       if (advection) then
          !

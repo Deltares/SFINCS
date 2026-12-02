@@ -2427,6 +2427,25 @@ contains
       !
    endif
    !
+   if (slope_driven_flow) then
+      !
+      ! Slope-driven flow: wet-area fraction (also without wiggle suppression) and the water
+      ! depth over the wet part of the cells
+      !
+      if (.not. allocated(z_wetfrac)) then
+         !
+         allocate(z_wetfrac(np))
+         z_wetfrac = 1.0
+         !
+      endif
+      !
+      allocate(z_hwet(np))
+      allocate(z_hmean(np))
+      z_hwet  = 0.0
+      z_hmean = 0.0
+      !
+   endif
+   !
    if (snapwave) then
       !
       allocate(hm0(np))

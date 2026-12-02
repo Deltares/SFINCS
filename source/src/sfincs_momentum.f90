@@ -108,7 +108,6 @@ contains
    real*4    :: fwmax
    real*4    :: zmax
    real*4    :: zmin
-   real*4    :: one_minus_facint 
    !
    real*4    :: dqxudx
    real*4    :: dqyudy
@@ -124,6 +123,7 @@ contains
    real*4    :: wt_nmd, wt_nmu, wt_ndm, wt_num  ! weights of the four partner faces in the advection stencil
    !
    real*4    :: hwet
+   real*4    :: tauw                            ! wind stress along the uv point
    real*4    :: phi
    !
    real*4    :: mdrv                            ! wiggle suppression driver
@@ -131,6 +131,23 @@ contains
    real*4    :: fac                             ! under-relaxation factor for wiggle suppression
    real*4    :: hu73
    real*4    :: hu13                            ! hu**(1/3), fast approximation or exact (keyword cbrt)
+   !
+   ! Slope-driven flow (slope_driven_flow)
+   !
+   integer   :: iup                             ! upwind cell of the uv point
+   integer   :: idn                             ! downstream cell of the uv point
+   real*4    :: slope_weight                    ! regime weight of the face (0 level-driven, 1 slope-driven)
+   real*4    :: bed_slope                       ! bed-plane slope of the upwind cell along the face normal
+   real*4    :: bed_drop                        ! bed drop per unit length from the upwind cell towards the face
+   logical   :: upwind_is_nm                    ! the upwind cell is nm (else nmu)
+   real*4    :: hwet_up                         ! depth over the wet part of the upwind cell (floored)
+   real*4    :: hmean_up                        ! mean depth over the whole upwind cell
+   real*4    :: tol_edge                        ! tolerance on "the face is at the low edge of the upwind cell"
+   real*4    :: bed_drop_ref                    ! bed drop per unit length at which the regime weight is 0.5
+   real*4    :: hu_fric                         ! (blended) depth in the friction term
+   real*4    :: q_lim                           ! flux after the wiggle limiter
+   real*4    :: q_vel                           ! velocity of the previous time step times the present depth
+   real*4    :: dzdx_eff                        ! driving water level gradient
    integer*4 :: i_cbrt                          ! bit pattern of hu for the cube-root seed
    !
    real*4    :: min_dt_ip
@@ -180,6 +197,7 @@ contains
    ! For some reason, it is necessary to set num_gangs here! Without, the program launches only 1 gang, and everything becomes VERY slow!
    !
    !$acc parallel, present( kcuv, kfuv, zs, q, q0, uv, uv0, zsderv, z_wetfrac, &
+   !$acc                    z_hwet, z_hmean, subgrid_z_dzbdm, subgrid_z_dzbdn, subgrid_z_zmin, &
    !$acc                    uv_flags_iref, uv_flags_type, uv_flags_dir, mask_adv, &
    !$acc                    subgrid_uv_zmin, subgrid_uv_zmax, subgrid_uv_havg, subgrid_uv_nrep, subgrid_uv_pwet, &
    !$acc                    subgrid_uv_havg_zmax, subgrid_uv_nrep_zmax, subgrid_uv_fnfit, subgrid_uv_navg_w, &
@@ -190,8 +208,10 @@ contains
    !$omp parallel &
    !$omp private ( ip,hu,qfr,qsm,qx_nm,nm,nmu,dzdx,frc,idir,itype,iref,dxuvinv,dxuv2inv,dyuvinv,dyuv2inv, &
    !$omp           qx_nmd,qx_nmu,qy_nm,qy_ndm,qy_nmu,qy_ndmu,uu_nm,uu_nmd,uu_nmu,uu_num,uu_ndm,vu, & 
-   !$omp           fcoriouv,gnavg2,iok,zsu,dzuv,iuv,facint,fwmax,zmax,zmin,one_minus_facint,dqxudx,dqyudy,uu,ud,qu,qd,qy,hwet,phi,adv,mdrv,phiz,fac,hu73,hu13,i_cbrt,min_dt_ip, &
-   !$omp           q_abs,q_k,q_ref,wt_nmd,wt_nmu,wt_ndm,wt_num ) &
+   !$omp           fcoriouv,gnavg2,iok,zsu,dzuv,iuv,facint,fwmax,zmax,zmin,dqxudx,dqyudy,uu,ud,qu,qd,qy,hwet,phi,adv,mdrv,phiz,fac,hu73,hu13,i_cbrt,min_dt_ip, &
+   !$omp           q_abs,q_k,q_ref,wt_nmd,wt_nmu,wt_ndm,wt_num,tauw, &
+   !$omp           iup,idn,upwind_is_nm,slope_weight,bed_slope,bed_drop,hwet_up,tol_edge,hmean_up,bed_drop_ref, &
+   !$omp           hu_fric,dzdx_eff,q_lim,q_vel ) &
    !$omp reduction ( min : min_dt  )
    !$omp do schedule ( dynamic, 256 )
    !$acc loop, reduction( min : min_dt ), gang, vector
@@ -241,57 +261,24 @@ contains
             !
             idir  = uv_flags_dir(ip) ! 0 is u, 1 is v
             !
-            ! Determine grid spacing (and coriolis factor fcoriouv)
+            ! Determine grid spacing (and coriolis factor fcoriouv): dxuvinv is 1 / the distance between
+            ! the two cell centres of the uv point, dyuvinv 1 / the width of the uv point, and dxuv2inv
+            ! and dyuv2inv are their squares for the viscosity term. The selections are written with
+            ! merge and not with if blocks: the compile time of this loop grows very fast with every
+            ! branch in it.
             !
             if (crsgeo) then
                !
                ! Geographic coordinate system
                !
-               if (itype==0) then
-                  !
-                  ! Regular
-                  !
-                  if (idir==0) then
-                     !
-                     ! U point
-                     !
-                     dxuvinv  = dxminv(ip)
-                     dyuvinv  = dyrinv(iref)
-                     dxuv2inv = dxm2inv(ip)
-                     dyuv2inv = dyr2inv(iref)
-                     !
-                  else
-                     !
-                     ! V point
-                     !
-                     dxuvinv  = dyrinv(iref)
-                     dyuvinv  = dxminv(ip)
-                     dxuv2inv = dyr2inv(iref)
-                     dyuv2inv = dxm2inv(ip)
-                     !
-                  endif
-                  !
-               else   
-                  !
-                  ! Fine to coarse or coarse to fine
-                  !
-                  if (idir==0) then
-                     !
-                     dxuvinv = 1.0 / (3*(1.0/dxminv(ip))/2)
-                     dyuvinv = dyrinv(iref)
-                     dxuv2inv = 0.0 ! no viscosity term
-                     dyuv2inv = dyr2inv(iref)
-                     !
-                  else   
-                     !
-                     dxuvinv = 1.0 / (3*(1.0/dyrinv(iref))/2)
-                     dyuvinv  = dxminv(ip)
-                     dxuv2inv = 0.0 ! no viscosity term
-                     dyuv2inv = dxm2inv(ip)
-                     !
-                  endif
-                  !
-               endif
+               dxuvinv  = merge(dxminv(ip),   dyrinv(iref),  idir == 0)
+               dyuvinv  = merge(dyrinv(iref), dxminv(ip),    idir == 0)
+               dxuv2inv = merge(dxm2inv(ip),  dyr2inv(iref), idir == 0)
+               dyuv2inv = merge(dyr2inv(iref), dxm2inv(ip),  idir == 0)
+               !
+               ! Fine to coarse or coarse to fine: the cell centres are 1.5 fine cells apart
+               !
+               dxuvinv  = merge(dxuvinv, 1.0 / (3*(1.0/dxuvinv)/2), itype == 0)
                !
                fcoriouv = fcorio2d(nm)
                !
@@ -299,59 +286,22 @@ contains
                !
                ! Projected coordinate system
                !
-               if (itype==0) then
-                  !
-                  ! Regular
-                  !
-                  if (idir==0) then
-                     !
-                     ! U point
-                     !
-                     dxuvinv  = dxrinv(iref)
-                     dyuvinv  = dyrinv(iref)
-                     dxuv2inv = dxr2inv(iref)
-                     dyuv2inv = dyr2inv(iref)
-                     !
-                  else
-                     !
-                     ! V point
-                     !
-                     dxuvinv  = dyrinv(iref)
-                     dyuvinv  = dxrinv(iref)
-                     dxuv2inv = dyr2inv(iref)
-                     dyuv2inv = dxr2inv(iref)
-                     !
-                  endif   
-                  !
-               else   
-                  !
-                  ! Fine to coarse or coarse to fine
-                  !
-                  if (idir==0) then
-                     !
-                     ! U point
-                     !
-                     dxuvinv  = dxrinvc(iref)
-                     dyuvinv  = dyrinv(iref)
-                     dxuv2inv = 0.0 ! no viscosity
-                     dyuv2inv = dyr2inv(iref)
-                     !
-                  else
-                     !
-                     ! V point
-                     !
-                     dxuvinv  = dyrinvc(iref)
-                     dyuvinv  = dxrinv(iref)
-                     dxuv2inv = 0.0 ! no viscosity
-                     dyuv2inv = dxr2inv(iref)
-                     !
-                  endif   
-                  !
-               endif
+               dxuvinv  = merge(dxrinv(iref),  dyrinv(iref),  idir == 0)
+               dyuvinv  = merge(dyrinv(iref),  dxrinv(iref),  idir == 0)
+               dxuv2inv = merge(dxr2inv(iref), dyr2inv(iref), idir == 0)
+               dyuv2inv = merge(dyr2inv(iref), dxr2inv(iref), idir == 0)
+               !
+               ! Fine to coarse or coarse to fine: the cell centres are 1.5 fine cells apart
+               !
+               dxuvinv  = merge(dxuvinv, merge(dxrinvc(iref), dyrinvc(iref), idir == 0), itype == 0)
                !
                fcoriouv = fcorio
                !
             endif
+            !
+            ! No viscosity term along the uv point at a refinement transition
+            !
+            dxuv2inv = merge(dxuv2inv, 0.0, itype == 0)
             !
             ! Get fluxes and velocities from previous time step
             !
@@ -447,7 +397,80 @@ contains
                !
             endif
             !
-            frc = - g * hu * dzdx
+            ! Slope-driven flow (slope_driven_flow, subgrid only). The subgrid tables of a uv point
+            ! describe a water level that is the same on both sides. A thin sheet that runs down a
+            ! slope does not fit that picture: it leaves the upwind cell over its low edge, into a
+            ! cell whose water level is below the bed at the face. A face is slope-driven when (1) it
+            ! is at the low edge of the upwind cell, (2) the water level of the downstream cell is
+            ! below the bed at the face and (3) the bed of the upwind cell falls towards the face.
+            !
+            ! The weight slope_weight (0.0 level-driven, 1.0 slope-driven) follows from the bed drop
+            ! over the face stencil relative to the depth over the wet part of the upwind cell. The
+            ! depth of the flux and the depth and g*n^2 of the friction term are blended with those
+            ! of a sheet over the upwind cell (mean depth of the cell, g*n^2 of deep water), the
+            ! driving gradient is at least the bed slope, and advection and the wiggle suppression
+            ! fade out with 1 - slope_weight. At all other faces slope_weight = 0.0 and the
+            ! expressions below give exactly the value they give without the option.
+            !
+            ! There are no branches in this block: every branch that is added to this loop makes
+            ! the compile time of the loop grow very fast.
+            !
+            slope_weight = 0.0
+            hu_fric      = hu
+            dzdx_eff     = dzdx
+            !
+            if (slope_driven_flow) then
+               !
+               ! Upwind cell: from the sign of the velocity of the previous time step, else the
+               ! cell with the higher water level
+               !
+               upwind_is_nm = uv0(ip) > 1.0e-6 .or. (uv0(ip) >= -1.0e-6 .and. zs(nm) >= zs(nmu))
+               iup          = merge(nm, nmu, upwind_is_nm)
+               idn          = merge(nmu, nm, upwind_is_nm)
+               !
+               ! Bed slope of the upwind cell along the face normal (bed_slope, sign convention of
+               ! dzdx) and the bed drop per unit length from the upwind cell towards the face
+               ! (bed_drop, positive when the bed falls towards the face)
+               !
+               bed_slope    = merge(subgrid_z_dzbdm(iup), subgrid_z_dzbdn(iup), idir == 0)
+               bed_drop     = merge(- bed_slope, bed_slope, upwind_is_nm)
+               !
+               ! The depth over the wet part of the upwind cell has a floor, also when
+               ! slope_driven_hmin = 0.0, so that the ratio stays finite for an empty cell
+               !
+               hwet_up      = max(z_hwet(iup), slope_driven_hmin, 1.0e-6)
+               tol_edge     = max(5.0 * slope_driven_hmin, 0.25 * hwet_up)
+               !
+               ! slope_weight = r**2 / (r**2 + slope_driven_ratio0**2), with r the bed drop over the
+               ! face stencil (bed_drop / dxuvinv) relative to hwet_up. Written with one division:
+               ! numerator and denominator are both multiplied by (hwet_up * dxuvinv)**2, so that
+               ! bed_drop_ref is the bed drop per unit length at which the weight is 0.5. The bed
+               ! drop is set to 0.0 at a face that is not slope-driven.
+               !
+               bed_drop     = merge(bed_drop, 0.0, &
+                                    zmin - subgrid_z_zmin(iup) <= tol_edge .and. zs(idn) < zmin .and. bed_drop > 1.0e-6)
+               bed_drop_ref = slope_driven_ratio0 * hwet_up * dxuvinv
+               slope_weight = bed_drop**2 / max(bed_drop**2 + bed_drop_ref**2, tiny(slope_weight))
+               !
+               ! Flux over the blended depth hu, friction over the blended depth hu_fric
+               !
+               hmean_up     = z_hmean(iup)
+               hu_fric      = (1.0 - slope_weight) * hu + slope_weight * max(hmean_up, slope_driven_hmin)
+               hu           = (1.0 - slope_weight) * hu + slope_weight * hmean_up
+               gnavg2       = (1.0 - slope_weight) * gnavg2 + slope_weight * subgrid_uv_navg_w(ip)
+               !
+               ! The water downstream is below the face and cannot push back: at a slope-driven
+               ! face the driving gradient is at least the bed slope. This lower bound comes in
+               ! with slope_weight, like the blends above, so that a face with a small weight is
+               ! not given the full bed slope. The water level gradient already points down the
+               ! slope here, because the downstream level is below the bed at the face and the
+               ! level of the upwind cell is above it.
+               !
+               dzdx_eff     = sign(abs(dzdx) + slope_weight * max(abs(bed_slope) - abs(dzdx), 0.0), dzdx)
+               !
+            endif
+            !
+            frc = - g * hu * dzdx_eff
             !
             ! Advection term
             !
@@ -464,27 +487,15 @@ contains
                      !
                      ! Original (not very good, but reasonably robust)
                      !
-                     if (qx_nm > 1.0e-6) then
-                        !
-                        dqxudx = (qx_nm*uu_nm - qx_nmd*uu_nmd) * dxuvinv                  
-                        ! 
-                     elseif (qx_nm < -1.0e-6) then
-                        !
-                        dqxudx = (qx_nmu*uu_nmu - qx_nm*uu_nm) * dxuvinv
-                        !
-                     endif
+                     ! Upwind side from the sign of the flux (selections with merge, no branches)
+                     !
+                     dqxudx = merge((qx_nm*uu_nm - qx_nmd*uu_nmd) * dxuvinv, &
+                                    merge((qx_nmu*uu_nmu - qx_nm*uu_nm) * dxuvinv, 0.0, qx_nm < -1.0e-6), qx_nm > 1.0e-6)
                      !
                      qy = qy_ndm + qy_ndmu + qy_nm + qy_nmu
                      !
-                     if ( qy > 1.0e-6 ) then
-                        !
-                        dqyudy = ( qy_ndm + qy_ndmu ) * (uu_nm - uu_ndm) * dyuvinv / 2
-                        ! 
-                     elseif ( qy < -1.0e-6 ) then
-                        !
-                        dqyudy = (qy_nm + qy_nmu) * (uu_num - uu_nm) * dyuvinv / 2
-                        !
-                     endif
+                     dqyudy = merge(( qy_ndm + qy_ndmu ) * (uu_nm - uu_ndm) * dyuvinv / 2, &
+                                    merge((qy_nm + qy_nmu) * (uu_num - uu_nm) * dyuvinv / 2, 0.0, qy < -1.0e-6), qy > 1.0e-6)
                      !
                   elseif (advection_scheme == 1) then
                      !
@@ -511,25 +522,24 @@ contains
                         !
                         q_abs = max(abs(qx_nm), 1.0e-9)
                         !
-                        q_k   = abs(qx_nmd)
-                        q_ref = min(abs(uu_nmd) * hu, q_abs)
-                        if (q_k < q_ref)  wt_nmd = q_k / q_ref
-                        if (q_k <= 0.0)   wt_nmd = 0.0
+                        ! wt = 0.0 for a dry partner, q_k / q_ref below the reference flux, else 1.0
+                        ! (max(q_ref, tiny) only keeps the division defined where it is not used)
                         !
-                        q_k   = abs(qx_nmu)
-                        q_ref = min(abs(uu_nmu) * hu, q_abs)
-                        if (q_k < q_ref)  wt_nmu = q_k / q_ref
-                        if (q_k <= 0.0)   wt_nmu = 0.0
+                        q_k    = abs(qx_nmd)
+                        q_ref  = min(abs(uu_nmd) * hu, q_abs)
+                        wt_nmd = merge(0.0, merge(q_k / max(q_ref, tiny(q_ref)), 1.0, q_k < q_ref), q_k <= 0.0)
                         !
-                        q_k   = abs(q0(uv_index_u_ndm(ip)))
-                        q_ref = min(abs(uu_ndm) * hu, q_abs)
-                        if (q_k < q_ref)  wt_ndm = q_k / q_ref
-                        if (q_k <= 0.0)   wt_ndm = 0.0
+                        q_k    = abs(qx_nmu)
+                        q_ref  = min(abs(uu_nmu) * hu, q_abs)
+                        wt_nmu = merge(0.0, merge(q_k / max(q_ref, tiny(q_ref)), 1.0, q_k < q_ref), q_k <= 0.0)
                         !
-                        q_k   = abs(q0(uv_index_u_num(ip)))
-                        q_ref = min(abs(uu_num) * hu, q_abs)
-                        if (q_k < q_ref)  wt_num = q_k / q_ref
-                        if (q_k <= 0.0)   wt_num = 0.0
+                        q_k    = abs(q0(uv_index_u_ndm(ip)))
+                        q_ref  = min(abs(uu_ndm) * hu, q_abs)
+                        wt_ndm = merge(0.0, merge(q_k / max(q_ref, tiny(q_ref)), 1.0, q_k < q_ref), q_k <= 0.0)
+                        !
+                        q_k    = abs(q0(uv_index_u_num(ip)))
+                        q_ref  = min(abs(uu_num) * hu, q_abs)
+                        wt_num = merge(0.0, merge(q_k / max(q_ref, tiny(q_ref)), 1.0, q_k < q_ref), q_k <= 0.0)
                         !
                      endif
                      !
@@ -538,44 +548,30 @@ contains
                      qd = (qx_nmd + qx_nm) / 2
                      qu = (qx_nm + qx_nmu) / 2
                      !
-                     if (qd > 1.0e-6) then
-                        ud = (uu_nmd + uu_nm) / 2
-                        dqxudx = ( qd * wt_nmd * (uu_nm - uu_nmd) + ud * (qx_nm - qx_nmd) ) * dxuvinv
-                     endif
+                     ! Each term only counts for the upwind side (selections with merge, no branches)
                      !
-                     if (qu < -1.0e-6) then
-                        uu = (uu_nm + uu_nmu) / 2
-                        dqxudx = dqxudx + ( qu * wt_nmu * (uu_nmu - uu_nm) + uu * (qx_nmu - qx_nm) ) * dxuvinv
-                     endif
-                     ! 
-                     ! d qv u / dy
-                     !
-                     ! qv d u / d y
-                     ! 
-                     qu = (qy_nm + qy_nmu) / 2
-                     qd = (qy_ndm + qy_ndmu) / 2
-                     !
-                     if (qd > 1.0e-6) then
-                        dqyudy = qd * wt_ndm * (uu_nm - uu_ndm) * dyuvinv
-                     endif
-                     !
-                     if (qu < -1.0e-6) then
-                        dqyudy = dqyudy + qu * wt_num * (uu_num - uu_nm) * dyuvinv
-                     endif
-                     ! 
-                     ! u d qv / dy
-                     ! 
                      ud = (uu_nmd + uu_nm) / 2
                      uu = (uu_nm + uu_nmu) / 2
                      !
-                     if (ud > 1.0e-6) then
-                        dqyudy = dqyudy + ud * ( qy_nm - qy_ndm ) * dyuvinv
-                     endif   
+                     dqxudx = merge(( qd * wt_nmd * (uu_nm - uu_nmd) + ud * (qx_nm - qx_nmd) ) * dxuvinv, 0.0, qd > 1.0e-6)
+                     dqxudx = dqxudx + &
+                              merge(( qu * wt_nmu * (uu_nmu - uu_nm) + uu * (qx_nmu - qx_nm) ) * dxuvinv, 0.0, qu < -1.0e-6)
                      !
-                     if (uu < -1.0e-6) then
-                        dqyudy = dqyudy + uu * ( qy_nmu - qy_ndmu ) * dyuvinv
-                     endif
-                     !  
+                     ! d qv u / dy
+                     !
+                     ! qv d u / d y
+                     !
+                     qu = (qy_nm + qy_nmu) / 2
+                     qd = (qy_ndm + qy_ndmu) / 2
+                     !
+                     dqyudy = merge(qd * wt_ndm * (uu_nm - uu_ndm) * dyuvinv, 0.0, qd > 1.0e-6)
+                     dqyudy = dqyudy + merge(qu * wt_num * (uu_num - uu_nm) * dyuvinv, 0.0, qu < -1.0e-6)
+                     !
+                     ! u d qv / dy
+                     !
+                     dqyudy = dqyudy + merge(ud * ( qy_nm - qy_ndm ) * dyuvinv, 0.0, ud > 1.0e-6)
+                     dqyudy = dqyudy + merge(uu * ( qy_nmu - qy_ndmu ) * dyuvinv, 0.0, uu < -1.0e-6)
+                     !
                   endif
                   !
                   adv = - phi * (dqxudx + dqyudy)
@@ -584,6 +580,10 @@ contains
                   ! advlim (default 1.0 m/s2; a value like 9999.9 is so high that the limiter has no effect)
                   !
                   adv = min(max(adv, - advlim * hu), advlim * hu) 
+                  !
+                  ! No inertia in the slope-driven (kinematic) limit
+                  !
+                  adv = (1.0 - slope_weight) * adv
                   !
                   frc = frc + adv
                   !
@@ -613,15 +613,9 @@ contains
             !
             if (coriolis) then
                !
-               if (idir==0) then
-                  !
-                  frc = frc + fcoriouv * hu * vu ! U
-                  !
-               else
-                  !
-                  frc = frc - fcoriouv * hu * vu ! V
-                  !
-               endif
+               ! Plus for a u point, minus for a v point
+               !
+               frc = frc + merge(fcoriouv, - fcoriouv, idir == 0) * hu * vu
                !
             endif            
             !
@@ -629,35 +623,11 @@ contains
             !
             if (wind) then
                !
-               if (hwet > 0.25) then
-                  !
-                  if (idir==0) then
-                     !
-                     frc = frc + phi * tauwu(nm)
-                     !
-                  else
-                     !
-                     frc = frc + phi * tauwv(nm)
-                     !
-                  endif   
-                  !
-               else
-                  !
-                  ! Reduce wind drag at water depths < 0.25 m
-                  !
-                  if (idir==0) then
-                     !
-                     ! frc = frc + phi * tauwu(nm) * hwet * 4
-                     frc = frc + tauwu(nm) * hu * 4
-                     !
-                  else
-                     !
-                     ! frc = frc + phi * tauwv(nm) * hwet * 4
-                     frc = frc + tauwv(nm) * hu * 4
-                     !
-                  endif   
-                  !
-               endif
+               ! Wind stress along the uv point. The wind drag is reduced at water depths < 0.25 m
+               ! (phi * tauw * hwet * 4, which is tauw * hu * 4).
+               !
+               tauw = merge(tauwu(nm), tauwv(nm), idir == 0)
+               frc  = frc + merge(phi * tauw, tauw * hu * 4, hwet > 0.25)
                !
             endif            
             !
@@ -688,8 +658,8 @@ contains
                !
             endif
             !
-            ! hu**(1/3) for the Manning friction. hu13 gives hu**(7/3) below and, with cbrt = fast,
-            ! hu**(5/3) in the newly-wet estimate.
+            ! hu**(1/3) for the Manning friction (of the friction depth hu_fric, which is hu except at
+            ! a slope-driven face). hu13 gives hu**(7/3) and, in the newly-wet estimate, hu**(5/3).
             !
             if (cbrt_fast) then
                !
@@ -699,16 +669,16 @@ contains
                ! (overestimates hu**(1/3)), no pow, no table. max(hu, tiny(hu)) avoids a NaN
                ! seed for negative hu (including -0.0).
                !
-               i_cbrt = transfer(max(hu, tiny(hu)), i_cbrt)
+               i_cbrt = transfer(max(hu_fric, tiny(hu_fric)), i_cbrt)
                i_cbrt = i_cbrt / 3 + 709921077
                hu13   = transfer(i_cbrt, hu13)
-               hu13   = hu13 - (hu13 * hu13 * hu13 - hu) / (3.0 * hu13 * hu13)
+               hu13   = hu13 - (hu13 * hu13 * hu13 - hu_fric) / (3.0 * hu13 * hu13)
                !
             else
                !
                ! Exact cube root (cbrt = exact, default)
                !
-               hu13 = hu**(1.0 / 3.0)
+               hu13 = hu_fric**(1.0 / 3.0)
                !
             endif
             !
@@ -720,14 +690,21 @@ contains
                !
                if (cbrt_fast) then
                   !
-                  qfr = sqrt(abs(dzdx) / (max(gnavg2, 1.0e-5) / 10)) * hu * hu13 * hu13   ! hu**(5/3)
+                  qfr = sqrt(abs(dzdx_eff) / (max(gnavg2, 1.0e-5) / 10)) * hu * hu13 * hu13   ! hu**(5/3)
                   !
                else
                   !
                   ! Kept as hu ** (5.0 / 3.0) for now, so that the output is identical to earlier versions.
                   ! To be changed later on to hu * hu13 * hu13, as in the fast branch (the if block can then go).
                   !
-                  qfr = sqrt(abs(dzdx) / (max(gnavg2, 1.0e-5) / 10)) * hu ** (5.0 / 3.0)
+                  ! At a slope-driven face (slope_weight > 0.0) the estimate has to use the gradient,
+                  ! the flux depth and the friction depth of the friction term below, which is
+                  ! hu * hu13 * hu13 = hu * hu_fric**(2/3). With hu**(5/3) the first flux of a newly
+                  ! wet face is too large there, and a thin sheet then empties its cell in one time
+                  ! step and the face falls dry again.
+                  !
+                  qfr = sqrt(abs(dzdx_eff) / (max(gnavg2, 1.0e-5) / 10)) * &
+                        merge(hu * hu13 * hu13, hu ** (5.0 / 3.0), slope_weight > 0.0)
                   !
                endif
                !
@@ -773,10 +750,23 @@ contains
                endif
                !
             endif            
+            ! 
+            if (slope_driven_flow) then
+               !
+               ! At a slope-driven face it is the velocity of the previous time step that is carried
+               ! over, not the flux: the flux then follows the depth of the upwind cell at once.
+               ! With the flux carried over, a face that drains its upwind cell keeps the flux of the
+               ! deeper cell for one more time step and the flux alternates between two values.
+               !
+               q_vel = uv0(ip) * hu
+               qsm   = qsm + slope_weight * (q_vel - qsm)
+               qfr   = qfr + slope_weight * merge(abs(q_vel) - abs(qx_nm), 0.0, kfuv(ip) == 1)
+               !
+            endif
+            !
+            hu73 = hu * hu_fric * hu13   ! hu**(7/3); hu * hu_fric**(4/3) at a slope-driven face
             !
             ! Compute new flux for this uv point (Bates et al., 2010)
-            ! 
-            hu73 = hu * hu * hu13   ! hu**(7/3)
             !
             q(ip) = (qsm + frc * dt) / (1.0 + gnavg2 * dt * qfr / hu73)
             !
@@ -791,7 +781,10 @@ contains
                   !
                   if (mdrv > 0.0) then
                      !
-                     q(ip) = q(ip) * wiggle_threshold / (wiggle_factor * mdrv + wiggle_threshold)
+                     ! The limiter fades out at slope-driven faces
+                     !
+                     q_lim = q(ip) * wiggle_threshold / (wiggle_factor * mdrv + wiggle_threshold)
+                     q(ip) = q_lim + slope_weight * (q(ip) - q_lim)
                      !
                   endif
                   !
@@ -806,6 +799,10 @@ contains
                   phiz = min(z_wetfrac(nm), z_wetfrac(nmu))
                   !
                   fac  = min(max(phiz / alfa**2, wiggle_facmin), 1.0)
+                  !
+                  ! The relaxation fades out at slope-driven faces
+                  !
+                  fac = fac + slope_weight * (1.0 - fac)
                   !
                   if (fac < 1.0) then
                      !

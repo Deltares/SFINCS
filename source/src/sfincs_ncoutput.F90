@@ -563,6 +563,7 @@ contains
       endif
    endif
    !
+   !
    ! Infiltration state vars (Seff / sigma / f). Source arrays scs_Se,
    ! GA_sigma and qinfmap are allocated unconditionally by sfincs_infiltration
    ! whenever the corresponding inftype is active, on both regular and
@@ -1445,6 +1446,8 @@ contains
    endif
    !
    ! -------------------------------------------------------
+   !
+   ! -------------------------------------------------------
    ! Infiltration state
    ! -------------------------------------------------------
    if (inftype == 'cnb') then
@@ -2040,6 +2043,9 @@ contains
         NF90(nf90_put_att(ncid, varid, 'uvmax',uvmax))  
         NF90(nf90_put_att(ncid, varid, 'advection_mask',logical2int(advection_mask)))
         NF90(nf90_put_att(ncid, varid, 'advection_bank_correction',logical2int(advection_bank_correction)))
+        NF90(nf90_put_att(ncid, varid, 'slope_driven_flow',logical2int(slope_driven_flow)))
+        NF90(nf90_put_att(ncid, varid, 'slope_driven_ratio0',slope_driven_ratio0))
+        NF90(nf90_put_att(ncid, varid, 'slope_driven_hmin',slope_driven_hmin))
         NF90(nf90_put_att(ncid, varid, 'friction2d',logical2int(friction2d)))  
         NF90(nf90_put_att(ncid, varid, 'wiggle_suppression',logical2int(wiggle_suppression)))  
         NF90(nf90_put_att(ncid, varid, 'wiggle_factor',wiggle_factor))  
