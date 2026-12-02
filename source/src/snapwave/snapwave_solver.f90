@@ -1027,7 +1027,7 @@ contains
             endif
             !
             DwT  = -c_dispT / (1.0 - ndissip) * (2.0 * pi) / sig(k)**2 * cg(k) * kwav(k) * DoverE(k)
-            DwAk = 1.0 / (2.0 * pi) * (E(k) * DwT + 2.0 * pi * Ak * DoverE(k))
+            DwAk = 1.0 / (2.0 * pi) * (Ek * DwT + 2.0 * pi * Ak * DoverE(k))
             !
             if (iter == 1) then
                DoverA(k) = DwAk / max(Ak, 1.0e-6)
