@@ -23,7 +23,7 @@ Branching and release workflow
 
 To make sure that new functionality only becomes available to users once it has been tested sufficiently, SFINCS development follows the branching and release workflow below:
 
-* **Topic branches:** larger developments are collected on long-lived topic branches (e.g. ``stable_snapwave_version``, ``improved_sfincs_snapwave``, ``groundwater``, ``urban``), each with one owner. Smaller feature PRs are merged into these topic branches, and each topic branch has a draft PR to ``main`` that stays open during the year.
+* **Topic branches:** larger developments are collected on long-lived topic branches named ``enh/<topic>`` (see the table of ongoing topic branches below), each with one owner. Smaller feature PRs are merged into these topic branches, and each topic branch has a draft PR to ``main`` that stays open during the year.
 * **main:** only bugfixes, documentation changes and urgent requests are merged directly into ``main``, so that ``main`` is always releasable. After several of these, a patch release is tagged (e.g. v2.5.1), after which ``main`` is merged into every topic branch to keep them up to date.
 * **Releases:** there are two releases a year, approximately in June (e.g. 2027.01) and in November (e.g. 2027.02). At the time of a release, topic branches that meet the Definition of Done (testbed green, baselines stored, documentation, HydroMT-SFINCS support and review) are merged into ``main`` one at a time. After a release-candidate period in which ``main`` is frozen and the full testbed is run (Windows / CPU / GPU), the new release is tagged, after which ``main`` is merged into the remaining topic branches. Topics that are not done yet stay on their topic branch until the next release.
 
@@ -38,6 +38,78 @@ To make sure that new functionality only becomes available to users once it has 
    :align: center
 
    Example of one year with two releases (2027.01 in June, 2027.02 in November): topics are merged into main when they are done, while main stays releasable
+
+Ongoing topic branches
+^^^^^
+
+The table below lists the topic branches that are currently open. Update it when a topic branch is created, when it is merged at a release, and at the start of each release freeze.
+The status levels are the same as in the development status overview above (Concept / Prototype / Stable / GA).
+*Target release* is the release in which the topic is planned to be merged into ``main``. The topic must meet the Definition of Done by the start of that release's freeze; otherwise its target moves to the next release.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 30 12 10 10 14
+
+   * - Branch
+     - Scope
+     - Owner
+     - Status
+     - Target release
+     - Draft PR
+   * - ``enh/stable_snapwave``
+     - Stable SnapWave version
+     - tbd
+     - tbd
+     - tbd
+     - tbd
+   * - ``enh/improved_sfincs_snapwave``
+     - Improved SFINCS-SnapWave coupling
+     - tbd
+     - tbd
+     - tbd
+     - tbd
+   * - ``enh/subgrid_improvements``
+     - Subgrid improvements
+     - tbd
+     - tbd
+     - tbd
+     - tbd
+   * - ``enh/stable_GPU_version``
+     - Stable GPU version
+     - tbd
+     - tbd
+     - tbd
+     - tbd
+   * - ``enh/urban_flooding``
+     - Urban flooding
+     - tbd
+     - tbd
+     - tbd
+     - tbd
+   * - ``enh/groundwater``
+     - Groundwater
+     - tbd
+     - tbd
+     - tbd
+     - tbd
+   * - ``enh/dike_breaching``
+     - Dike breaching
+     - tbd
+     - tbd
+     - tbd
+     - tbd
+   * - ``enh/wave_overtopping``
+     - Wave overtopping
+     - tbd
+     - tbd
+     - tbd
+     - tbd
+   * - ``enh/vegetation``
+     - Vegetation
+     - tbd
+     - tbd
+     - tbd
+     - tbd
 
 Known issues
 -----
