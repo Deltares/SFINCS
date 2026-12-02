@@ -458,11 +458,11 @@ module sfincs_data
       ! Vegetation
       !
       integer                                           :: vegetation_vertical_segments ! nr of vegetation sections in vertical
-      real*4,             dimension(:,:),   allocatable :: vegetation_stems_cd
-      real*4,             dimension(:,:),   allocatable :: vegetation_stems_height
-      real*4,             dimension(:,:),   allocatable :: vegetation_stems_diameter
-      real*4,             dimension(:,:),   allocatable :: vegetation_stems_density
-      integer,            dimension(:),     allocatable :: vegetation_type_index       ! per-cell integer type id from NetCDF
+      real*4,             dimension(:,:),   allocatable :: vegetation_stems_cd          ! per quadtree cell (quadtree_nr_points, nsec), not per SFINCS cell
+      real*4,             dimension(:,:),   allocatable :: vegetation_stems_height      ! per quadtree cell (quadtree_nr_points, nsec), not per SFINCS cell
+      real*4,             dimension(:,:),   allocatable :: vegetation_stems_diameter    ! per quadtree cell (quadtree_nr_points, nsec), not per SFINCS cell
+      real*4,             dimension(:,:),   allocatable :: vegetation_stems_density     ! per quadtree cell (quadtree_nr_points, nsec), not per SFINCS cell
+      integer,            dimension(:),     allocatable :: vegetation_type_index        ! per quadtree cell integer type id from NetCDF
       ! Wave forces limiter determined in sfincs_snapwave
       real*4 :: fwmaxfac
       !
@@ -481,6 +481,7 @@ module sfincs_data
       logical       :: wavemaker_random
       logical       :: wavemaker_timeseries ! a time series forced wave maker is present
       logical       :: wavemaker_snapwave   ! a SnapWave forced wave maker is present
+      logical       :: wavemaker_tpig_warning ! warning on the SnapWave IG period at the wave makers has been written
       !
       ! Wave maker forcing sources. A model may have one wave maker polyline forced by time series
       ! (wavemaker_timeseries_wvmfile) and one forced by SnapWave (wavemaker_wvmfile).

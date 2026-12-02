@@ -14,9 +14,9 @@ module snapwave_input
    !
    ! ------------ Copyright notice SnapWave ------------
    !
-   ! Copyright (C)  Dano Roelvink, IHE Delft, 2020-2026.
+   ! Copyright (C)  Stichting Deltares, 2022-2026.
    !
-   ! This file is part of SnapWave.
+   ! This file is part of SnapWave as coupled with SFINCS.
    !
    ! SnapWave is free software: you can redistribute it and/or modify
    ! it under the terms of the GNU Lesser General Public License as
@@ -29,12 +29,6 @@ module snapwave_input
    !
    ! You should have received a copy of the GNU Lesser General Public
    ! License along with SnapWave.  If not, see <http://www.gnu.org/licenses/>.
-   !
-   ! This file has been modified by Stichting Deltares for coupling
-   ! with SFINCS. The modifications are distributed under the same
-   ! licence (GNU Lesser General Public License version 2.1).
-   !
-   ! Modifications Copyright (C)  Stichting Deltares, 2021-2026.
    !
    ! contact: software@deltares.nl
    ! Stichting Deltares
@@ -134,6 +128,7 @@ contains
    call get_keyword(500, 'snapwave_upwfile',                upwfile,              'snapwave.upw')
    call get_keyword(500, 'snapwave_mskfile',                mskfile,              'none')
    call get_keyword(500, 'snapwave_depfile',                depfile,              'none')
+   call get_keyword(500, 'snapwave_fwfile',                 snapwave_fwfile,      'none')                      ! netCDF quadtree file with spatially varying snapwave_fw and snapwave_fwig (overrules uniform snapwave_fw/snapwave_fwig and their ratios)
    call get_keyword(500, 'snapwave_ncfile',                 gridfile,             'snapwave_net.nc')
    call get_keyword(500, 'netsnapwavefile',                 netsnapwavefile,      'none')
    call get_keyword(500, 'storesnapwavegrid',               storesnapwavegrid,    .false.)

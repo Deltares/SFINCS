@@ -15,6 +15,11 @@ module sfincs_vegetation
    !     Parse the TOML vegetation lookup table into parameter arrays.
    !     Called from: initialize_vegetation (sfincs_vegetation)
    !
+   !   check_vegetation_values(ncfile, varname, values, used)
+   !     Stop on NaN or negative vegetation values in the used cells, and set the values in the
+   !     other cells to zero.
+   !     Called from: initialize_vegetation (sfincs_vegetation)
+   !
    ! ------------ Copyright notice SFINCS ------------
    !
    ! Copyright (C)  Stichting Deltares, 2016-2026.
@@ -57,6 +62,7 @@ contains
     !
     use sfincs_data
     use sfincs_ncinput
+    use quadtree
     !
     implicit none
     !
@@ -64,6 +70,7 @@ contains
     integer :: max_layers, nflags
     !
     logical :: ok
+    logical, allocatable :: used(:)   ! cells where the vegetation is used (active SFINCS or SnapWave cells)
     !
     character*256 :: varname
     !
@@ -86,6 +93,25 @@ contains
         !
         ok = check_file_exists(veggiefile, 'Vegetation file', .true.)
         !
+        ! The vegetation is stored on all quadtree cells, but only used in the active SFINCS cells
+        ! (map output) and the SnapWave cells (snapwave_mask > 0; the SnapWave nodes are a subset
+        ! of these). The file may contain NaN or fill values in the other cells: these are not
+        ! checked and set to zero (no vegetation).
+        !
+        allocate(used(quadtree_nr_points))
+        !
+        do nm = 1, quadtree_nr_points
+            used(nm) = index_sfincs_in_quadtree(nm) > 0
+        enddo
+        !
+        if (snapwave) then
+            if (allocated(quadtree_snapwave_mask)) then
+                used = used .or. quadtree_snapwave_mask > 0
+            else
+                used = .true.   ! SnapWave mask not known here, so check all cells
+            endif
+        endif
+        !
         if (trim(veggietype_toml) == 'none') then
             !
             ! Old path: all four parameter arrays stored directly in the NetCDF per grid cell
@@ -97,27 +123,29 @@ contains
                 call stop_sfincs('Error ! vegetation_vertical_segments exceeds 64, check vegfile !', 1)
             endif
             !
-            allocate(vegetation_stems_cd(np, vegetation_vertical_segments))
-            allocate(vegetation_stems_height(np, vegetation_vertical_segments))
-            allocate(vegetation_stems_diameter(np, vegetation_vertical_segments))
-            allocate(vegetation_stems_density(np, vegetation_vertical_segments))
+            ! Vegetation is stored on all quadtree cells (not only the active SFINCS cells),
+            ! so that SnapWave can map it to its own nodes
             !
-            vegetation_stems_cd          = 0.0
-            vegetation_stems_height = 0.0
-            vegetation_stems_diameter  = 0.0
-            vegetation_stems_density = 0.0
+            allocate(vegetation_stems_cd(quadtree_nr_points, vegetation_vertical_segments))
+            allocate(vegetation_stems_height(quadtree_nr_points, vegetation_vertical_segments))
+            allocate(vegetation_stems_diameter(quadtree_nr_points, vegetation_vertical_segments))
+            allocate(vegetation_stems_density(quadtree_nr_points, vegetation_vertical_segments))
             !
             varname = 'snapwave_veg_Cd'
-            call read_netcdf_quadtree_to_sfincs(veggiefile, varname, vegetation_stems_cd)
+            call read_netcdf_quadtree_values(veggiefile, varname, vegetation_vertical_segments, vegetation_stems_cd)
+            call check_vegetation_values(veggiefile, varname, vegetation_stems_cd, used)
             !
             varname = 'snapwave_veg_ah'
-            call read_netcdf_quadtree_to_sfincs(veggiefile, varname, vegetation_stems_height)
+            call read_netcdf_quadtree_values(veggiefile, varname, vegetation_vertical_segments, vegetation_stems_height)
+            call check_vegetation_values(veggiefile, varname, vegetation_stems_height, used)
             !
             varname = 'snapwave_veg_bstems'
-            call read_netcdf_quadtree_to_sfincs(veggiefile, varname, vegetation_stems_diameter)
+            call read_netcdf_quadtree_values(veggiefile, varname, vegetation_vertical_segments, vegetation_stems_diameter)
+            call check_vegetation_values(veggiefile, varname, vegetation_stems_diameter, used)
             !
             varname = 'snapwave_veg_Nstems'
-            call read_netcdf_quadtree_to_sfincs(veggiefile, varname, vegetation_stems_density)
+            call read_netcdf_quadtree_values(veggiefile, varname, vegetation_vertical_segments, vegetation_stems_density)
+            call check_vegetation_values(veggiefile, varname, vegetation_stems_density, used)
             !
         else
             !
@@ -138,9 +166,9 @@ contains
             write(logstr,'(a,i0,a)')'Info    : found ',nflags,' vegetation type(s) in NetCDF flag attributes'
             call write_log(logstr, 0)
             !
-            ! Read integer vegetation_type per active cell
+            ! Read integer vegetation_type on all quadtree cells
             !
-            allocate(vegetation_type_index(np))
+            allocate(vegetation_type_index(quadtree_nr_points))
             vegetation_type_index = 0
             call read_netcdf_quadtree_integer(veggiefile, varname, vegetation_type_index)
             !
@@ -151,10 +179,10 @@ contains
             !
             vegetation_vertical_segments = max_layers
             !
-            allocate(vegetation_stems_cd(np, vegetation_vertical_segments))
-            allocate(vegetation_stems_height(np, vegetation_vertical_segments))
-            allocate(vegetation_stems_diameter(np, vegetation_vertical_segments))
-            allocate(vegetation_stems_density(np, vegetation_vertical_segments))
+            allocate(vegetation_stems_cd(quadtree_nr_points, vegetation_vertical_segments))
+            allocate(vegetation_stems_height(quadtree_nr_points, vegetation_vertical_segments))
+            allocate(vegetation_stems_diameter(quadtree_nr_points, vegetation_vertical_segments))
+            allocate(vegetation_stems_density(quadtree_nr_points, vegetation_vertical_segments))
             !
             vegetation_stems_cd          = 0.0
             vegetation_stems_height = 0.0
@@ -169,11 +197,13 @@ contains
                 type_to_lookup(flag_values(flag_idx)) = flag_idx
             enddo
             !
-            ! Expand lookup table to per-cell arrays
+            ! Expand lookup table to per-cell arrays. Cells where the vegetation is not used keep
+            ! zero vegetation, and their vegetation_type is not checked (it may be a fill value).
             !
             ! FIXME - parallelisation possible?
             !
-            do nm = 1, np
+            do nm = 1, quadtree_nr_points
+                if (.not. used(nm)) cycle
                 type_idx = vegetation_type_index(nm)
                 if (type_idx == 0) cycle   ! type 0 = no vegetation
                 !
@@ -204,9 +234,69 @@ contains
             !
         endif
         !
+        deallocate(used)
+        !
     endif
     !
     end subroutine
+
+
+    subroutine check_vegetation_values(ncfile, varname, values, used)
+    !
+    ! Check a vegetation variable read from the vegetation file. Stops SFINCS if it has NaN or
+    ! negative values in the cells where the vegetation is used (a negative Cd is not supported by
+    ! SnapWave). Values in the other cells are set to zero (no vegetation).
+    !
+    ! Input:
+    !   ncfile  : name of the vegetation file
+    !   varname : name of the variable in the file
+    !   used    : cells where the vegetation is used
+    !
+    ! Input/output:
+    !   values  : values on all quadtree cells, per vertical section
+    !
+    ! Called from: initialize_vegetation (sfincs_vegetation)
+    !
+    use sfincs_ncinput, only: is_nan_real4, stop_on_nan_values
+    !
+    implicit none
+    !
+    character*256, intent(in)              :: ncfile
+    character*256, intent(in)              :: varname
+    real*4, dimension(:,:), intent(inout)  :: values
+    logical, dimension(:), intent(in)      :: used
+    !
+    integer                                :: ip, nr_nan, nr_neg
+    !
+    nr_nan = 0
+    nr_neg = 0
+    !
+    do ip = 1, size(values, 1)
+        !
+        if (used(ip)) then
+            !
+            nr_nan = nr_nan + count(is_nan_real4(values(ip, :)))
+            nr_neg = nr_neg + count(values(ip, :) < 0.0)   ! false for NaN
+            !
+        else
+            !
+            values(ip, :) = 0.0
+            !
+        endif
+        !
+    enddo
+    !
+    call stop_on_nan_values(ncfile, varname, nr_nan, 'active SFINCS or SnapWave cells')
+    !
+    if (nr_neg > 0) then
+        !
+        write(logstr,'(a,a,a,a,a,i0,a)')'vegetation file ', trim(ncfile), ' variable ', trim(varname), &
+                                        ' contains ', nr_neg, ' negative values in active SFINCS or SnapWave cells !'
+        call stop_sfincs(trim(logstr), 1)
+        !
+    endif
+    !
+    end subroutine check_vegetation_values
 
 
     subroutine read_vegetation_toml(flag_meanings, nflags, &

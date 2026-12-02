@@ -570,14 +570,15 @@ contains
    end subroutine put_static_cell_float
 
    subroutine put_static_veg_float(ncid, varid, source, nsec, fill)
-      ! 2D static write: face x nsec (vegetation stem properties).
-      ! source is (nm, isec) on the SFINCS cell index. 1D `face` on quadtree,
-      ! 2D `(m, n)` on regular, both with a trailing nsec dimension.
+      ! 2D static write: face x nsec (vegetation stem properties). source is (ip, isec) on the
+      ! quadtree cell index (vegetation input is only possible on quadtree meshes); only active
+      ! SFINCS cells are written. 1D `face` on quadtree output, 2D `(m, n)` on regular output
+      ! (single-level quadtree without use_quadtree_output), both with a trailing nsec dimension.
       !
       ! Input:
       !   ncid   : netCDF file id
       !   varid  : netCDF variable id
-      !   source : values per cell and vertical section
+      !   source : values per quadtree cell and vertical section
       !   nsec   : number of vertical vegetation sections
       !   fill   : fill value for cells that are not written
       !
@@ -586,34 +587,49 @@ contains
       use sfincs_data
       use quadtree
       !
+      implicit none
+      !
       integer, intent(in) :: ncid, varid, nsec
       real*4,  intent(in) :: source(:,:)
       real*4,  intent(in) :: fill
       !
       real*4, allocatable :: buf_q(:,:), buf_r(:,:,:)
-      integer :: nmq, nm, isec
+      integer             :: nmq, nm
       !
       if (use_quadtree) then
+         !
          allocate(buf_q(quadtree_nr_points, nsec))
+         !
          buf_q = fill
+         !
          do nmq = 1, quadtree_nr_points
-            nm = index_sfincs_in_quadtree(nmq)
-            if (nm <= 0) cycle
-            do isec = 1, nsec
-               buf_q(nmq, isec) = source(nm, isec)
-            enddo
+            !
+            if (index_sfincs_in_quadtree(nmq) > 0) then
+               !
+               buf_q(nmq, :) = source(nmq, :)
+               !
+            endif
+            !
          enddo
+         !
          NF90(nf90_put_var(ncid, varid, buf_q))
+         !
       else
+         !
          allocate(buf_r(mmax, nmax, nsec))
+         !
          buf_r = fill
+         !
          do nm = 1, np
-            do isec = 1, nsec
-               buf_r(z_index_z_m(nm), z_index_z_n(nm), isec) = source(nm, isec)
-            enddo
+            !
+            buf_r(z_index_z_m(nm), z_index_z_n(nm), :) = source(index_quadtree_in_sfincs(nm), :)
+            !
          enddo
+         !
          NF90(nf90_put_var(ncid, varid, buf_r, (/1, 1, 1/)))
+         !
       endif
+      !
    end subroutine put_static_veg_float
 
    subroutine put_static_cell_mask(ncid, varid, source, sw_index)

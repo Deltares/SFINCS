@@ -27,28 +27,49 @@ module sfincs_ncinput
    !
    !   open_netcdf_quadtree_file(ncfile, nrcells)
    !     Open a quadtree-format netCDF input file and return its number of cells.
-   !     Called from: read_netcdf_quadtree_integer (sfincs_ncinput),
-   !       read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
-   !       read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput)
+   !     Called from: open_netcdf_quadtree_variable (sfincs_ncinput)
+   !
+   !   open_netcdf_quadtree_variable(ncfile, varname)
+   !     Open a quadtree-format netCDF input file, check its number of cells and look up a
+   !     variable in it.
+   !     Called from: read_netcdf_quadtree_values (sfincs_ncinput),
+   !       read_netcdf_quadtree_integer (sfincs_ncinput)
+   !
+   !   read_netcdf_quadtree_values(ncfile, varname, nlayers, values)
+   !     Read a real*4 variable (1D, or 2D with layers) on all quadtree cells, without mapping.
+   !     Called from: read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
+   !       read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput),
+   !       initialize_vegetation (sfincs_vegetation),
+   !       read_netcdf_quadtree_to_snapwave (snapwave_ncinput)
    !
    !   read_netcdf_quadtree_to_sfincs(ncfile, varname, var)
    !     Read a real*4 cell variable from a quadtree netCDF file and map it to the active
-   !     SFINCS cells.
+   !     SFINCS cells. Stops if the variable has NaN values in active cells.
    !     Called from: initialize_roughness (sfincs_domain),
    !       initialize_storage_volume (sfincs_domain),
    !       initialize_bucket_model (sfincs_infiltration),
    !       initialize_infiltration_r2d (sfincs_infiltration),
-   !       read_infiltration_field (sfincs_infiltration),
-   !       initialize_vegetation (sfincs_vegetation)
+   !       read_infiltration_field (sfincs_infiltration)
    !
    !   read_netcdf_quadtree_to_sfincs_real8(ncfile, varname, var)
    !     Read a real*8 cell variable from a quadtree netCDF file and map it to the active
-   !     SFINCS cells.
+   !     SFINCS cells. Stops if the variable has NaN values in active cells.
    !     Called from: set_initial_conditions (sfincs_initial_conditions)
    !
+   !   is_nan_real4(x)
+   !     True if a real*4 value is NaN (bit-pattern test).
+   !     Called from: read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
+   !       read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput),
+   !       read_netcdf_quadtree_to_snapwave (snapwave_ncinput)
+   !
+   !   stop_on_nan_values(ncfile, varname, nr_nan, cells)
+   !     Stop SFINCS if a quadtree netCDF input variable has NaN values in the used cells.
+   !     Called from: read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
+   !       read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput),
+   !       read_netcdf_quadtree_to_snapwave (snapwave_ncinput)
+   !
    !   read_netcdf_quadtree_integer(ncfile, varname, var)
-   !     Read an integer cell variable from a quadtree netCDF file and map it to the active
-   !     SFINCS cells.
+   !     Read an integer variable on all quadtree cells, without mapping.
    !     Called from: initialize_vegetation (sfincs_vegetation)
    !
    !   read_netcdf_flag_meanings(ncfile, varname, flag_values, flag_meanings, nflags)
@@ -443,9 +464,7 @@ module sfincs_ncinput
    ! Output:
    !   nrcells : number of cells in the file (dimension mesh2d_nFaces)
    !
-   ! Called from: read_netcdf_quadtree_integer (sfincs_ncinput),
-   !   read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
-   !   read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput)
+   ! Called from: open_netcdf_quadtree_variable (sfincs_ncinput)
    !
    use netcdf
    use sfincs_error
@@ -476,211 +495,376 @@ module sfincs_ncinput
    end subroutine
 
 
+   subroutine open_netcdf_quadtree_variable(ncfile, varname)
+      !
+      ! Open a quadtree-format netCDF input file and look up a variable in it, into
+      ! net_file_generic. Stops SFINCS with a clear message if the file is not a valid quadtree
+      ! netCDF file, its number of cells differs from the quadtree grid, or the variable is
+      ! missing. The caller reads the variable and closes the file.
+      !
+      ! Input:
+      !   ncfile  : name of the netCDF file
+      !   varname : name of the variable in the file
+      !
+      ! Called from: read_netcdf_quadtree_values (sfincs_ncinput),
+      !   read_netcdf_quadtree_integer (sfincs_ncinput)
+      !
+      use netcdf
+      use sfincs_error
+      use quadtree
+      !
+      implicit none
+      !
+      character*256, intent(in) :: ncfile
+      character*256, intent(in) :: varname
+      !
+      integer                   :: nrcells, status
+      !
+      ! Open netcdf file and get nr of cells (stops with a clear message if not a valid quadtree netcdf file)
+      !
+      call open_netcdf_quadtree_file(ncfile, nrcells)
+      !
+      ! Check that number of values matches quadtree_nr_points (all quadtree cells, not just the active ones)
+      !
+      if (nrcells /= quadtree_nr_points) then
+         !
+         write(logstr,*)'Error    : netcdf input file ', trim(ncfile), ' contains: ', nrcells, 'input points, while expected is: ', quadtree_nr_points, ' as in sfincs.nc quadtree grid'
+         call stop_sfincs(trim(logstr), 1)
+         !
+      endif
+      !
+      status = nf90_inq_varid(net_file_generic%ncid, varname, net_file_generic%gen_varid)
+      !
+      ! Stop SFINCS if wanted variable was not found
+      !
+      if (status /= nf90_noerr) then
+         !
+         write(logstr,'(a,a,a,a,a)')'Error    : netcdf input file ', trim(ncfile), ' does not contain needed variable: ', trim(varname), ' !'
+         call stop_sfincs(trim(logstr), 1)
+         !
+      endif
+      !
+   end subroutine open_netcdf_quadtree_variable
+   !
+   !
+   subroutine read_netcdf_quadtree_values(ncfile, varname, nlayers, values)
+      !
+      ! Read a real*4 variable on all quadtree cells from a quadtree netCDF file, without
+      ! mapping to a model mesh. The variable is either 1D (mesh2d_nFaces, nlayers = 1) or 2D
+      ! with one extra dimension of length nlayers (e.g. nsec), in either dimension order.
+      !
+      ! Input:
+      !   ncfile  : name of the netCDF file
+      !   varname : name of the variable in the file
+      !   nlayers : expected length of the extra dimension (1 for a 1D variable)
+      !
+      ! Output:
+      !   values  : values on all quadtree cells, per layer
+      !
+      ! Called from: read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
+      !   read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput),
+      !   initialize_vegetation (sfincs_vegetation),
+      !   read_netcdf_quadtree_to_snapwave (snapwave_ncinput)
+      !
+      use netcdf
+      use sfincs_error
+      use quadtree
+      !
+      implicit none
+      !
+      character*256, intent(in)                                    :: ncfile
+      character*256, intent(in)                                    :: varname
+      integer, intent(in)                                          :: nlayers
+      real*4, dimension(quadtree_nr_points, nlayers), intent(out)  :: values
+      !
+      integer                                                      :: ndims, nlay_file
+      integer, dimension(nf90_max_var_dims)                        :: dimids
+      real*4, dimension(:,:), allocatable                          :: vartmp
+      !
+      call open_netcdf_quadtree_variable(ncfile, varname)
+      !
+      NF90(nf90_inquire_variable(net_file_generic%ncid, net_file_generic%gen_varid, ndims = ndims, dimids = dimids))
+      !
+      if (ndims == 1 .and. nlayers == 1) then
+         !
+         ! The only dimension must be mesh2d_nFaces, not another dimension of the same length
+         !
+         if (dimids(1) /= net_file_generic%np_dimid) then
+            !
+            write(logstr,'(a,a,a,a,a)')'variable ', trim(varname), ' in netcdf input file ', trim(ncfile), &
+                                       ' does not have dimension mesh2d_nFaces !'
+            call stop_sfincs(trim(logstr), 1)
+            !
+         endif
+         !
+         NF90(nf90_get_var(net_file_generic%ncid, net_file_generic%gen_varid, values(:, 1)))
+         !
+      elseif (ndims == 2) then
+         !
+         ! Note: dimids are in Fortran order (fastest varying first)
+         !
+         if (dimids(1) == net_file_generic%np_dimid) then
+            !
+            NF90(nf90_inquire_dimension(net_file_generic%ncid, dimids(2), len = nlay_file))
+            !
+         else
+            !
+            NF90(nf90_inquire_dimension(net_file_generic%ncid, dimids(1), len = nlay_file))
+            !
+         endif
+         !
+         if (nlay_file /= nlayers) then
+            !
+            write(logstr,'(a,a,a,a,a,i0,a,i0)')'Error    : variable ', trim(varname), ' in netcdf input file ', trim(ncfile), ' has ', nlay_file, ' layers, while expected is: ', nlayers
+            call stop_sfincs(trim(logstr), 1)
+            !
+         endif
+         !
+         if (dimids(1) == net_file_generic%np_dimid) then
+            !
+            ! Stored as (nlayers, mesh2d_nFaces) in C order
+            !
+            NF90(nf90_get_var(net_file_generic%ncid, net_file_generic%gen_varid, values))
+            !
+         elseif (dimids(2) == net_file_generic%np_dimid) then
+            !
+            ! Stored as (mesh2d_nFaces, nlayers) in C order
+            !
+            allocate(vartmp(nlayers, quadtree_nr_points))
+            !
+            NF90(nf90_get_var(net_file_generic%ncid, net_file_generic%gen_varid, vartmp))
+            !
+            values = transpose(vartmp)
+            !
+            deallocate(vartmp)
+            !
+         else
+            !
+            write(logstr,'(a,a,a,a,a)')'Error    : variable ', trim(varname), ' in netcdf input file ', trim(ncfile), ' does not have dimension mesh2d_nFaces !'
+            call stop_sfincs(trim(logstr), 1)
+            !
+         endif
+         !
+      else
+         !
+         write(logstr,'(a,a,a,a,a,i0,a)')'Error    : variable ', trim(varname), ' in netcdf input file ', trim(ncfile), ' has an unexpected shape (', ndims, ' dimensions) !'
+         call stop_sfincs(trim(logstr), 1)
+         !
+      endif
+      !
+      NF90(nf90_close(net_file_generic%ncid))
+      !
+   end subroutine read_netcdf_quadtree_values
+   !
+   !
    subroutine read_netcdf_quadtree_to_sfincs(ncfile, varname, var)
-   !
-   ! Read a real*4 cell variable from a quadtree netCDF file and map it to the active SFINCS
-   ! cells.
-   !
-   ! Input:
-   !   ncfile  : name of the netCDF file
-   !   varname : name of the variable in the file
-   !
-   ! Input/output:
-   !   var     : values in the active SFINCS cells
-   !
-   ! Called from: initialize_roughness (sfincs_domain),
-   !   initialize_storage_volume (sfincs_domain),
-   !   initialize_bucket_model (sfincs_infiltration),
-   !   initialize_infiltration_r2d (sfincs_infiltration),
-   !   read_infiltration_field (sfincs_infiltration),
-   !   initialize_vegetation (sfincs_vegetation)
-   !
-   ! For instance: storage_volume.nc, vol, storage_volume
-   !
-   use netcdf
-   use sfincs_data
-   use quadtree
-   !
-   implicit none   
-   !
-   integer :: nm, ip, nrcells, status
-   !
-   character*256 :: ncfile   
-   character*256 :: varname  
-   !
-   real*4, dimension(np), intent(inout)       :: var ! variable that we are mapping to
-   !
-   real*4, dimension(:), allocatable :: vartmp
-   !
-   ! Open netcdf file and get nr of cells (stops with a clear message if not a valid quadtree netcdf file)
-   !
-   call open_netcdf_quadtree_file(ncfile, nrcells)
-   !
-   ! Check that number of values in the cell matches quadtree_nr_points 
-   ! (=all quadtree cells, not just the active ones)
-   !
-   if (nrcells /=quadtree_nr_points) then
-      write(logstr,*)'Error    : netcdf input file ',trim(ncfile),' contains: ',nrcells, 'input points, while expected is: ',quadtree_nr_points,' as in sfincs.nc quadtree grid'    
-      call stop_sfincs(trim(logstr), 1)
-   endif   
-   !
-   status = nf90_inq_varid(net_file_generic%ncid, varname, net_file_generic%gen_varid)
-   !
-   ! Stop SFINCS if wanted variable was not found
-   if (status /= nf90_noerr) then
-       write(logstr,'(a,a,a,a,a)')'Error    : netcdf input file ',trim(ncfile),' does not contain needed variable: ',trim(varname),' !'       
-       call stop_sfincs(trim(logstr), 1)
-   endif
-   !
-   allocate(vartmp(nrcells))
-   !
-   NF90(nf90_get_var(net_file_generic%ncid, net_file_generic%gen_varid, vartmp(:)))
-   !
-   ! Map quadtree to sfincs variable
-   !
-   do ip = 1, quadtree_nr_points
       !
-      nm = index_sfincs_in_quadtree(ip)
+      ! Read a real*4 cell variable from a quadtree netCDF file and map it to the active SFINCS
+      ! cells.
       !
-      if (nm>0) then      
-         var(nm) = vartmp(ip)
-      endif      
+      ! Input:
+      !   ncfile  : name of the netCDF file
+      !   varname : name of the variable in the file
       !
-   enddo   
-   !   
-   NF90(nf90_close(net_file_generic%ncid))       
-   ! 
-   end subroutine   
-   
+      ! Input/output:
+      !   var     : values in the active SFINCS cells
+      !
+      ! Called from: initialize_roughness (sfincs_domain),
+      !   initialize_storage_volume (sfincs_domain),
+      !   initialize_bucket_model (sfincs_infiltration),
+      !   initialize_infiltration_r2d (sfincs_infiltration),
+      !   read_infiltration_field (sfincs_infiltration)
+      !
+      ! For instance: storage_volume.nc, vol, storage_volume
+      !
+      use sfincs_data
+      use quadtree
+      !
+      implicit none
+      !
+      character*256, intent(in)            :: ncfile
+      character*256, intent(in)            :: varname
+      real*4, dimension(np), intent(inout) :: var
+      !
+      integer                              :: nm, ip, nr_nan
+      real*4, dimension(:,:), allocatable  :: vartmp
+      !
+      allocate(vartmp(quadtree_nr_points, 1))
+      !
+      call read_netcdf_quadtree_values(ncfile, varname, 1, vartmp)
+      !
+      ! Map quadtree to sfincs variable, and count NaN values in active cells (NaN outside the
+      ! active cells is allowed)
+      !
+      nr_nan = 0
+      !
+      do ip = 1, quadtree_nr_points
+         !
+         nm = index_sfincs_in_quadtree(ip)
+         !
+         if (nm > 0) then
+            !
+            var(nm) = vartmp(ip, 1)
+            !
+            if (is_nan_real4(vartmp(ip, 1))) nr_nan = nr_nan + 1
+            !
+         endif
+         !
+      enddo
+      !
+      deallocate(vartmp)
+      !
+      call stop_on_nan_values(ncfile, varname, nr_nan, 'active cells')
+      !
+   end subroutine read_netcdf_quadtree_to_sfincs
+   !
+   !
    subroutine read_netcdf_quadtree_to_sfincs_real8(ncfile, varname, var)
-   !
-   ! Read a real*8 cell variable from a quadtree netCDF file and map it to the active SFINCS
-   ! cells.
-   !
-   ! Input:
-   !   ncfile  : name of the netCDF file
-   !   varname : name of the variable in the file
-   !
-   ! Input/output:
-   !   var     : values in the active SFINCS cells
-   !
-   ! Called from: set_initial_conditions (sfincs_initial_conditions)
-   !
-   ! For instance: storage_volume.nc, vol, storage_volume
-   !
-   use netcdf
-   use sfincs_data
-   use quadtree
-   !
-   implicit none   
-   !
-   integer :: nm, ip, nrcells, status
-   !
-   character*256 :: ncfile   
-   character*256 :: varname  
-   !
-   real*8, dimension(np), intent(inout)       :: var ! variable that we are mapping to
-   !
-   real*4, dimension(:), allocatable :: vartmp
-   !
-   ! Open netcdf file and get nr of cells (stops with a clear message if not a valid quadtree netcdf file)
-   !
-   call open_netcdf_quadtree_file(ncfile, nrcells)
-   !
-   ! Check that number of values in the cell matches quadtree_nr_points 
-   ! (=all quadtree cells, not just the active ones)
-   !
-   if (nrcells /=quadtree_nr_points) then
-      write(logstr,*)'Error    : netcdf input file ',trim(ncfile),' contains: ',nrcells, 'input points, while expected is: ',quadtree_nr_points,' as in sfincs.nc quadtree grid'    
-      call stop_sfincs(trim(logstr), 1)
-   endif   
-   !
-   status = nf90_inq_varid(net_file_generic%ncid, varname, net_file_generic%gen_varid)
-   !
-   ! Stop SFINCS if wanted variable was not found
-   if (status /= nf90_noerr) then
-       write(logstr,'(a,a,a,a,a)')'Error    : netcdf input file ',trim(ncfile),' does not contain needed variable: ',trim(varname),' !'       
-       call stop_sfincs(trim(logstr), 1)
-   endif
-   !
-   allocate(vartmp(nrcells))
-   !
-   NF90(nf90_get_var(net_file_generic%ncid, net_file_generic%gen_varid, vartmp(:)))
-   !
-   ! Map quadtree to sfincs variable
-   !
-   do ip = 1, quadtree_nr_points
       !
-      nm = index_sfincs_in_quadtree(ip)
+      ! Read a real*8 cell variable from a quadtree netCDF file and map it to the active SFINCS
+      ! cells (values are read as real*4).
       !
-      if (nm>0) then      
-         var(nm) = vartmp(ip)
-      endif      
+      ! Input:
+      !   ncfile  : name of the netCDF file
+      !   varname : name of the variable in the file
       !
-   enddo   
-   !   
-   NF90(nf90_close(net_file_generic%ncid))
+      ! Input/output:
+      !   var     : values in the active SFINCS cells
+      !
+      ! Called from: set_initial_conditions (sfincs_initial_conditions)
+      !
+      use sfincs_data
+      use quadtree
+      !
+      implicit none
+      !
+      character*256, intent(in)            :: ncfile
+      character*256, intent(in)            :: varname
+      real*8, dimension(np), intent(inout) :: var
+      !
+      integer                              :: nm, ip, nr_nan
+      real*4, dimension(:,:), allocatable  :: vartmp
+      !
+      allocate(vartmp(quadtree_nr_points, 1))
+      !
+      call read_netcdf_quadtree_values(ncfile, varname, 1, vartmp)
+      !
+      ! Map quadtree to sfincs variable, and count NaN values in active cells (NaN outside the
+      ! active cells is allowed)
+      !
+      nr_nan = 0
+      !
+      do ip = 1, quadtree_nr_points
+         !
+         nm = index_sfincs_in_quadtree(ip)
+         !
+         if (nm > 0) then
+            !
+            var(nm) = vartmp(ip, 1)
+            !
+            if (is_nan_real4(vartmp(ip, 1))) nr_nan = nr_nan + 1
+            !
+         endif
+         !
+      enddo
+      !
+      deallocate(vartmp)
+      !
+      call stop_on_nan_values(ncfile, varname, nr_nan, 'active cells')
+      !
+   end subroutine read_netcdf_quadtree_to_sfincs_real8
    !
-   end subroutine
-
-
+   !
+   elemental logical function is_nan_real4(x)
+      !
+      ! True if x is NaN. NaN is detected from the bit pattern (exponent all ones, non-zero
+      ! mantissa), so the test does not depend on floating-point compiler settings and does not
+      ! need ieee_arithmetic (which gives a link error in the Visual Studio ifx build).
+      !
+      ! Input:
+      !   x : real*4 value
+      !
+      ! Called from: read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
+      !   read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput),
+      !   read_netcdf_quadtree_to_snapwave (snapwave_ncinput)
+      !
+      implicit none
+      !
+      real*4, intent(in)            :: x
+      !
+      integer*4, parameter          :: sign_off = 2147483647 ! Z'7FFFFFFF', all bits except the sign bit
+      integer*4, parameter          :: exp_ones = 2139095040 ! Z'7F800000', exponent all ones (infinity)
+      !
+      is_nan_real4 = iand(transfer(x, 0_4), sign_off) > exp_ones
+      !
+   end function is_nan_real4
+   !
+   !
+   subroutine stop_on_nan_values(ncfile, varname, nr_nan, cells)
+      !
+      ! Stop SFINCS with a clear message if a variable read from a quadtree netCDF file contains
+      ! NaN values in the cells or nodes that the model uses (NaN elsewhere is allowed).
+      !
+      ! Input:
+      !   ncfile  : name of the netCDF file
+      !   varname : name of the variable in the file
+      !   nr_nan  : number of NaN values found in the used cells or nodes
+      !   cells   : description of those cells or nodes, used in the message
+      !
+      ! Called from: read_netcdf_quadtree_to_sfincs (sfincs_ncinput),
+      !   read_netcdf_quadtree_to_sfincs_real8 (sfincs_ncinput),
+      !   read_netcdf_quadtree_to_snapwave (snapwave_ncinput)
+      !
+      use sfincs_error
+      !
+      implicit none
+      !
+      character*256, intent(in)    :: ncfile
+      character*256, intent(in)    :: varname
+      integer, intent(in)          :: nr_nan
+      character(len=*), intent(in) :: cells
+      !
+      if (nr_nan > 0) then
+         !
+         write(logstr,'(a,a,a,a,a,i0,a,a,a)')'netcdf input file ', trim(ncfile), ' variable ', trim(varname), &
+                                             ' contains ', nr_nan, ' NaN values in ', cells, ' !'
+         call stop_sfincs(trim(logstr), 1)
+         !
+      endif
+      !
+   end subroutine stop_on_nan_values
+   !
+   !
    subroutine read_netcdf_quadtree_integer(ncfile, varname, var)
-   ! Read a 1D integer variable from a quadtree NetCDF file and map to SFINCS active cells
-   !
-   ! Input:
-   !   ncfile  : name of the netCDF file
-   !   varname : name of the variable in the file
-   !
-   ! Input/output:
-   !   var     : values in the active SFINCS cells
-   !
-   ! Called from: initialize_vegetation (sfincs_vegetation)
-   !
-   use netcdf
-   use sfincs_data
-   use quadtree
-   !
-   implicit none
-   !
-   integer :: nm, ip, nrcells, status
-   !
-   character*256 :: ncfile
-   character*256 :: varname
-   !
-   integer, dimension(np), intent(inout) :: var
-   !
-   integer, dimension(:), allocatable :: vartmp
-   !
-   call open_netcdf_quadtree_file(ncfile, nrcells)
-   !
-   if (nrcells /= quadtree_nr_points) then
-      write(logstr,*)'Error    : netcdf input file ',trim(ncfile),' contains: ',nrcells, &
-          ' input points, while expected is: ',quadtree_nr_points,' as in sfincs.nc quadtree grid'
-      call stop_sfincs(trim(logstr), 1)
-   endif
-   !
-   status = nf90_inq_varid(net_file_generic%ncid, varname, net_file_generic%gen_varid)
-   !
-   if (status /= nf90_noerr) then
-       write(logstr,'(a,a,a,a,a)')'Error    : netcdf input file ',trim(ncfile), &
-           ' does not contain needed variable: ',trim(varname),' !'
-       call stop_sfincs(trim(logstr), 1)
-   endif
-   !
-   allocate(vartmp(nrcells))
-   !
-   NF90(nf90_get_var(net_file_generic%ncid, net_file_generic%gen_varid, vartmp(:)))
-   !
-   do ip = 1, quadtree_nr_points
-      nm = index_sfincs_in_quadtree(ip)
-      if (nm > 0) var(nm) = vartmp(ip)
-   enddo
-   !
-   deallocate(vartmp)
-   !
-   NF90(nf90_close(net_file_generic%ncid))
-   !
-   end subroutine
+      !
+      ! Read a 1D integer variable on all quadtree cells from a quadtree netCDF file, without
+      ! mapping to a model mesh.
+      !
+      ! Input:
+      !   ncfile  : name of the netCDF file
+      !   varname : name of the variable in the file
+      !
+      ! Output:
+      !   var     : values on all quadtree cells
+      !
+      ! Called from: initialize_vegetation (sfincs_vegetation)
+      !
+      use netcdf
+      use quadtree
+      !
+      implicit none
+      !
+      character*256, intent(in)                          :: ncfile
+      character*256, intent(in)                          :: varname
+      integer, dimension(quadtree_nr_points), intent(out) :: var
+      !
+      call open_netcdf_quadtree_variable(ncfile, varname)
+      !
+      NF90(nf90_get_var(net_file_generic%ncid, net_file_generic%gen_varid, var))
+      !
+      NF90(nf90_close(net_file_generic%ncid))
+      !
+   end subroutine read_netcdf_quadtree_integer
 
 
    subroutine read_netcdf_flag_meanings(ncfile, varname, flag_values, flag_meanings, nflags)
