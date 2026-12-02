@@ -163,6 +163,10 @@ module sfincs_ncoutput
    !     his file.
    !     Called from: write_output (sfincs_output)
    !
+   !   get_hm0_zs(nm)
+   !     Hm0 from the running water-level variance in a cell, or the fill value.
+   !     Called from: ncoutput_update_map, ncoutput_update_his
+   !
    !   ncoutput_update_max(t, ntmaxout)
    !     Write the maximum-value fields to the map file.
    !     Called from: write_output (sfincs_output)
@@ -690,9 +694,9 @@ contains
            flag_values=(/0, 1, 2, 3/), &
            flag_meanings='inactive active wave_boundary neumann_boundary')
       !
-      call def_time_cell_float('hm0', map_file%hm0_varid, 'm', 'Hm0 wave height', standard_name='hm0_wave_height')
+      call def_time_cell_float('hm0', map_file%hm0_varid, 'm', 'Hm0 wave height in SnapWave - incoming', standard_name='hm0_wave_height')
       !
-      call def_time_cell_float('hm0ig', map_file%hm0ig_varid, 'm', 'Hm0 infragravity wave height', &
+      call def_time_cell_float('hm0ig', map_file%hm0ig_varid, 'm', 'Hm0 infragravity wave height in SnapWave - incoming', &
            standard_name='hm0_ig_wave_height')
       !
       call def_time_cell_float('tp', map_file%tp_varid, 's', 'Peak wave period', standard_name='peak_wave_period')
@@ -731,6 +735,13 @@ contains
    !
    if (nonhydrostatic) then
       call def_time_cell_float('pnonh', map_file%pnonh_varid, 'N m-2', 'Non-hydrostatic pressure')
+   endif
+   !
+   if (store_hm0_zs) then
+      !
+      call def_time_cell_float('hm0_zs', map_file%hm0_zs_varid, 'm', 'Hm0 wave height from water level variance in SFINCS - total, inc and/or IG', &
+           standard_name='sea_surface_wave_significant_height')
+      !
    endif
    !
    ! Runtime scalars
@@ -1064,6 +1075,13 @@ contains
       call def_time_point_float('point_h', his_file%h_varid, 'm', 'Water depth', standard_name='depth')
    endif
    !
+   if (store_hm0_zs) then
+      !
+      call def_time_point_float('point_hm0_zs', his_file%hm0_zs_varid, 'm', 'Hm0 wave height from water level variance in SFINCS - total, inc and/or IG', &
+           standard_name='sea_surface_wave_significant_height')
+      !
+   endif
+   !
    if (store_velocity) then
       call def_time_point_float('point_u', his_file%u_varid, 'm s-1', 'Flow velocity x-component', &
            standard_name='sea_water_x_velocity')
@@ -1097,9 +1115,10 @@ contains
    endif
    !
    if (snapwave) then
-      call def_time_point_float('point_hm0', his_file%hm0_varid, 'm', 'Hm0 wave height', standard_name='hm0_wave_height')
+      call def_time_point_float('point_hm0', his_file%hm0_varid, 'm', 'Hm0 wave height in SnapWave - incoming', &
+           standard_name='hm0_wave_height')
       !
-      call def_time_point_float('point_hm0ig', his_file%hm0ig_varid, 'm', 'Hm0 infragravity wave height', &
+      call def_time_point_float('point_hm0ig', his_file%hm0ig_varid, 'm', 'Hm0 infragravity wave height in SnapWave - incoming', &
            standard_name='hm0_ig_wave_height')
       !
       call def_time_point_float('point_tp', his_file%tp_varid, 's', 'Peak wave period', standard_name='peak_wave_period')
@@ -1372,7 +1391,7 @@ contains
    real*8  :: t
    integer :: ntmapout, nm
    real*4  :: sq2, hloc
-   real*4, dimension(:), allocatable :: uxy, vxy, pnh_full
+   real*4, dimension(:), allocatable :: uxy, vxy, pnh_full, hm0_zs
    !
    sq2 = sqrt(2.0)
    !
@@ -1516,6 +1535,26 @@ contains
       deallocate(pnh_full)
    endif
    !
+   ! Hm0 from the running water-level variance
+   !
+   if (store_hm0_zs) then
+      !
+      !$acc update host(zs_variance, zs_variance_time)
+      !
+      allocate(hm0_zs(np))
+      !
+      do nm = 1, np
+         !
+         hm0_zs(nm) = get_hm0_zs(nm)
+         !
+      enddo
+      !
+      call write_cell_var(map_file%ncid, map_file%hm0_zs_varid, hm0_zs, ntmapout)
+      !
+      deallocate(hm0_zs)
+      !
+   endif
+   !
    NF90(nf90_sync(map_file%ncid))
    !
    end subroutine ncoutput_update_map
@@ -1548,6 +1587,7 @@ contains
    real*8  :: t
    real*4, dimension(nobs) :: uobs, vobs, uvmag, uvdir
    real*4, dimension(nobs) :: twndmag, twnddir
+   real*4, dimension(nobs) :: hm0_zs_obs
    real*4, dimension(:), allocatable :: qq, zz
    !
    NF90(nf90_put_var(his_file%ncid, his_file%time_varid, t, (/nthisout/)))
@@ -1586,6 +1626,22 @@ contains
       !
       if (.not. subgrid .or. store_hsubgrid) then
          NF90(nf90_put_var(his_file%ncid, his_file%h_varid, hobs, (/1, nthisout/)))
+      endif
+      !
+      if (store_hm0_zs) then
+         !
+         !$acc update host(zs_variance, zs_variance_time)
+         !
+         hm0_zs_obs = FILL_VALUE
+         !
+         do iobs = 1, nobs
+            !
+            if (nmindobs(iobs) > 0) hm0_zs_obs(iobs) = get_hm0_zs(nmindobs(iobs))
+            !
+         enddo
+         !
+         NF90(nf90_put_var(his_file%ncid, his_file%hm0_zs_varid, hm0_zs_obs, (/1, nthisout/)))
+         !
       endif
       !
       if (store_velocity)          call compute_uv_at_obs_points(uobs, vobs, uvmag, uvdir)
@@ -1742,6 +1798,51 @@ contains
    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!   
    !
 
+   !
+   !
+   real*4 function get_hm0_zs(nm)
+      !
+      ! Hm0 = 4 * sqrt(running variance of zs) in a cell (storehm0zs). The fill
+      ! value is returned for inactive cells, for cells that are dry now (like
+      ! zs in the map output), and during the spin-up of the filters: until the
+      ! cell has been wet for 2 * hm0zs_filter_time.
+      !
+      ! Input:
+      !   nm         : cell index
+      !
+      ! Returns:
+      !   get_hm0_zs : Hm0 wave height [m], or FILL_VALUE
+      !
+      ! Called from: ncoutput_update_map, ncoutput_update_his (sfincs_ncoutput)
+      !
+      use sfincs_data
+      !
+      implicit none
+      !
+      integer, intent(in) :: nm
+      !
+      real*4              :: hloc
+      !
+      get_hm0_zs = FILL_VALUE
+      !
+      if (subgrid) then
+         !
+         hloc = zs(nm) - subgrid_z_zmin(nm)
+         !
+      else
+         !
+         hloc = zs(nm) - zb(nm)
+         !
+      endif
+      !
+      if (kcs(nm) > 0 .and. hloc > huthresh .and. zs_variance_time(nm) >= 2 * hm0zs_filter_time) then
+         !
+         get_hm0_zs = 4 * sqrt(zs_variance(nm))
+         !
+      endif
+      !
+   end function get_hm0_zs
+   !
    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
    !
    subroutine ncoutput_update_max(t,ntmaxout)
@@ -2166,6 +2267,9 @@ contains
         NF90(nf90_put_att(ncid, varid, 'storevel',logical2int(store_velocity)))
         NF90(nf90_put_att(ncid, varid, 'storecumprcp',logical2int(store_cumulative_precipitation)))
         NF90(nf90_put_att(ncid, varid, 'storetwet',logical2int(store_twet)))
+        NF90(nf90_put_att(ncid, varid, 'storehm0zs',logical2int(store_hm0_zs)))
+        NF90(nf90_put_att(ncid, varid, 'hm0zs_filter_time',hm0zs_filter_time))
+        NF90(nf90_put_att(ncid, varid, 'hm0zs_update_interval',hm0zs_update_interval))
         NF90(nf90_put_att(ncid, varid, 'storehsubgrid',logical2int(store_hsubgrid)))
         NF90(nf90_put_att(ncid, varid, 'twet_threshold',twet_threshold))
         NF90(nf90_put_att(ncid, varid, 'store_tsunami_arrival_time',logical2int(store_tsunami_arrival_time)))

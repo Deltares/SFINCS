@@ -306,6 +306,9 @@ contains
       call get_keyword(500, 'storevel',                        store_velocity,                  .false.)           ! store velocity on dtout interval
       call get_keyword(500, 'storecumprcp',                    store_cumulative_precipitation,  .false.)           ! store cumulative precipitation + infiltration on dtmaxout interval
       call get_keyword(500, 'storetwet',                       store_twet,                      .false.)           ! store per-cell wet duration
+      call get_keyword(500, 'storehm0zs',                      store_hm0_zs,                    .false.)           ! store Hm0 = 4*sqrt(running variance of zs) on dtmapout and dthisout interval (netCDF output only)
+      call get_keyword(500, 'hm0zs_filter_time',               hm0zs_filter_time,               1800.0)            ! filter time scale of the water-level variance for storehm0zs (s), > 0
+      call get_keyword(500, 'hm0zs_update_interval',           hm0zs_update_interval,           0.5)               ! minimum time between updates of the water-level variance for storehm0zs (s), 0 = every time step
       call get_keyword(500, 'storetzsmax',                     store_t_zsmax,                   .false.)           ! store time stamp of zsmax occurrence
       call get_keyword(500, 'storehsubgrid',                   store_hsubgrid,                  .false.)           ! store hmax in subgrid mode (zsmax - subgrid_z_zmin)
       call get_keyword(500, 'storehmean',                      store_hmean,                     .false.)           ! store hmax as subgrid-mean depth instead of max (requires storehsubgrid)
@@ -519,6 +522,16 @@ contains
          outputtype_his = outputtype
       endif
       !
+      ! Hm0 from the water-level variance is only written to netCDF output.
+      !
+      if (store_hm0_zs .and. (hm0zs_filter_time <= 0.0 .or. (outputtype_map /= 'net' .and. outputtype_his /= 'net'))) then
+         !
+         call write_log('Warning : storehm0zs requires hm0zs_filter_time > 0 and netCDF map or his output, it is switched off', 1)
+         !
+         store_hm0_zs = .false.
+         !
+      endif
+      !
       if (sbgfile(1:4) /= 'none') then
          !
          subgrid = .true.
@@ -717,8 +730,29 @@ contains
          snapwave               = .false.
          infiltration           = .false.
          store_velocity         = .false.
+         store_hm0_zs           = .false.
          store_maximum_velocity = .false.
          store_zvolume_max      = .false.
+         !
+      endif
+      !
+      ! Report when Hm0 from the water-level variance is first written (spin-up, see get_hm0_zs).
+      !
+      if (store_hm0_zs) then
+         !
+         if (t1out - t0 < 2 * hm0zs_filter_time) then
+            !
+            write(logstr,'(a,f0.1,a)')'Warning : storehm0zs : output ends before 2 * hm0zs_filter_time (', &
+               2 * hm0zs_filter_time, ' s) after the start, so no Hm0 will be written. Use a smaller hm0zs_filter_time'
+            call write_log(logstr, 1)
+            !
+         else
+            !
+            write(logstr,'(a,f0.1,a)')'Info    : storehm0zs : Hm0 is written from ', 2 * hm0zs_filter_time, &
+               ' s after the start of the simulation (2 * hm0zs_filter_time), or later for cells that are not always wet'
+            call write_log(logstr, 0)
+            !
+         endif
          !
       endif
       !
