@@ -110,6 +110,24 @@ The status levels are the same as in the development status overview above (Conc
      - tbd
      - tbd
      - tbd
+   * - ``enh/improved_build_scripts``
+     - Improved build scripts
+     - tbd
+     - tbd
+     - tbd
+     - tbd
+   * - ``enh/improved_structures``
+     - Improved structures
+     - tbd
+     - tbd
+     - tbd
+     - tbd
+   * - ``enh/nonhydrostatic_tsunami``
+     - Non-hydrostatic tsunami modelling
+     - tbd
+     - tbd
+     - tbd
+     - tbd
 
 Known issues
 -----
