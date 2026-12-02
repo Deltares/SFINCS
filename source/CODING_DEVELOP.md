@@ -150,3 +150,15 @@ Tick an item only when it is true:
 - **Relevant but not done:** leave it unticked and say in the description what is missing (e.g. "not compiled on Linux GPU"). Never tick it to make the check pass.
 
 AI agents: never tick **"I have reviewed my own changes."** That box is for the human developer, after reading the diff. Leave it unticked, so the pull request cannot pass the checklist check before a person has reviewed it.
+
+## 7. Choosing the branch
+
+SFINCS follows the branching and release workflow described in [docs/developments.rst](../docs/developments.rst) (section "Branching and release workflow"). Choose the base branch before writing any code:
+
+- **Bugfix, documentation change or urgent request:** branch from `main` and open the pull request against `main`.
+- **New feature or physics:** branch from the matching topic branch (e.g. `stable_snapwave_version`, `improved_sfincs_snapwave`, `groundwater`, `urban`) and open the pull request against that topic branch, not against `main`.
+- **Keeping a topic branch up to date:** merge `main` into it (after each patch tag). Do not rebase or cherry-pick.
+- **Topic branch into `main`:** only at release time, by the maintainers, once the topic meets the Definition of Done. Never open or merge such a pull request yourself.
+- **Patch tags and releases** are made by the maintainers.
+
+AI agents: if it is unclear whether a change is a bugfix or a feature, or which topic branch it belongs to, ask the user instead of guessing.
