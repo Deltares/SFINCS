@@ -128,7 +128,6 @@ Netcdf format input
 
 As alternative, the bnd/bzs/bzi data can also be specified using a single Netcdf file with FEWS input type format 'netbndbzsbzifile'.
 SFINCS assumes that the input variables 'x', 'y', 'time', 'zs' (needed, for bzsfile equivalent), 'zi' (optional, for bzifile equivalent) and 'stations' are available in the netcdf file, including a reference time as UNIT in variable 'time' of the Fews time format: "minutes since 1970-01-01 00:00:00.0 +0000"
-The time unit can be seconds, minutes, hours or days since a reference date and time, for example "seconds since 2020-01-01 00:00:00". The reference date needs the form yyyy-mm-dd (with leading zeros); if the time of day is left out, 00:00:00 is used. Times may be fractional (e.g. a 10 s series stored in minutes) and are interpreted as UTC.
 
 **Python example using HydroMT-SFINCS**
 
@@ -235,7 +234,6 @@ Netcdf format input
 
 As alternative, the src/dis data can also be specified using a single Netcdf file with FEWS input type format 'netsrcdisfile'.
 SFINCS assumes that the input variables 'x', 'y', 'time', 'discharge' and 'stations' are available in the netcdf file, including a reference time as UNIT in variable 'time' of the Fews time format: "minutes since 1970-01-01 00:00:00.0 +0000"
-As for the water level boundaries, the time unit can be seconds, minutes, hours or days since a reference date and time (see above).
 Names are not read from the netcdf file, so the discharge points are named 'discharge_0001', 'discharge_0002', etc. in the output.
 
 **Python example using HydroMT-SFINCS**
@@ -385,7 +383,6 @@ Spatially varying gridded netcdf
 
 The same spatially varying gridded input as using Delft3d' ascii input files can be specified using FEWS compatible Netcdf input files.
 Here for the wind the amu&amv files are combined into 1 Netcdf file (netamuamvfile), the precipitation is in a separate input file (netamprfile) as well as the atmospheric pressure (netampfile).
-The time unit in these files can be seconds, minutes, hours or days since a reference date and time, for example "minutes since 1970-01-01 00:00:00.0 +0000" (the FEWS default) or "hours since 2020-01-01 00:00:00".
 
 Making this format netcdf file can be easily done using HydroMT-SFINCS functions.
 See those files for more information.
