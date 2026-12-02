@@ -458,11 +458,11 @@ module sfincs_data
       ! Vegetation
       !
       integer                                           :: vegetation_vertical_segments ! nr of vegetation sections in vertical
-      real*4,             dimension(:,:),   allocatable :: vegetation_stems_cd
-      real*4,             dimension(:,:),   allocatable :: vegetation_stems_height
-      real*4,             dimension(:,:),   allocatable :: vegetation_stems_diameter
-      real*4,             dimension(:,:),   allocatable :: vegetation_stems_density
-      integer,            dimension(:),     allocatable :: vegetation_type_index       ! per-cell integer type id from NetCDF
+      real*4,             dimension(:,:),   allocatable :: vegetation_stems_cd          ! per quadtree cell (quadtree_nr_points, nsec), not per SFINCS cell
+      real*4,             dimension(:,:),   allocatable :: vegetation_stems_height      ! per quadtree cell (quadtree_nr_points, nsec), not per SFINCS cell
+      real*4,             dimension(:,:),   allocatable :: vegetation_stems_diameter    ! per quadtree cell (quadtree_nr_points, nsec), not per SFINCS cell
+      real*4,             dimension(:,:),   allocatable :: vegetation_stems_density     ! per quadtree cell (quadtree_nr_points, nsec), not per SFINCS cell
+      integer,            dimension(:),     allocatable :: vegetation_type_index        ! per quadtree cell integer type id from NetCDF
       ! Wave forces limiter determined in sfincs_snapwave
       real*4 :: fwmaxfac
       !

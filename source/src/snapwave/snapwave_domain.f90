@@ -1445,10 +1445,11 @@ contains
    use quadtree
    use sfincs_data, only: vegetation_stems_cd, vegetation_stems_height, &
                           vegetation_stems_diameter, vegetation_stems_density, &
-                          vegetation_vertical_segments   
+                          vegetation_vertical_segments
    !
    ! Local input variables
    !
+   integer                                     :: isw
    integer*1, dimension(:),     allocatable    :: msk_tmp
    integer*1, dimension(:),     allocatable    :: msk_tmp2
    real*4,    dimension(:),     allocatable    :: zb_tmp
@@ -2469,26 +2470,21 @@ contains
    veg_bstems = 0.0
    veg_Nstems = 0.0
    !
-   if (vegetation) then 
-      ! copy from the quadtree snapwave_veg
-      nac = 0
+   if (vegetation) then
       !
-      do ip = 1, quadtree_nr_points 
+      ! The vegetation arrays (read in sfincs_vegetation) are stored on all quadtree cells,
+      ! so map them directly from quadtree cell to SnapWave node
+      !
+      do isw = 1, no_nodes
          !
-         if (msk_tmp2(ip)>0) then
-            !
-            nac = nac + 1
-            !
-            ! Set node values for all points in the vertical
-            do iq = 1, no_secveg
-               veg_Cd(nac,iq)     = vegetation_stems_cd(ip,iq)
-               veg_ah(nac,iq)     = vegetation_stems_height(ip,iq)
-               veg_bstems(nac,iq) = vegetation_stems_diameter(ip,iq)
-               veg_Nstems(nac,iq) = vegetation_stems_density(ip,iq)
-            enddo            
-            !
-         endif
-      enddo      
+         ip = index_quadtree_in_snapwave(isw)
+         !
+         veg_Cd(isw, :)     = vegetation_stems_cd(ip, :)
+         veg_ah(isw, :)     = vegetation_stems_height(ip, :)
+         veg_bstems(isw, :) = vegetation_stems_diameter(ip, :)
+         veg_Nstems(isw, :) = vegetation_stems_density(ip, :)
+         !
+      enddo
       !
    endif
    !
