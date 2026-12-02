@@ -283,6 +283,7 @@ module snapwave_windsource
          wsorE = 0.0
          wsorA = 0.0
          return
+         !
       endif
       !
       !compute dimensionless wave state, maximized by Breugem and Holthuizen fully developed sea states
