@@ -737,7 +737,12 @@ Domain
 	  :description:		More advanced restartfile that can also contain fluxes and velocities. As produced by SFINCS if dtrstout > 0 OR trstout > 0. Type of restart - 1: zs, qx, qy, umean and vmean  - 2: zs, qx, qy - 3: zs
 	  :units:		-
 	  :required:		no 
-	  :format:		bin	
+	  :format:		bin
+	snapwave_fwfile = snapwave_fw.nc - added from SFINCS v2.5.1 onwards
+	  :description:		Spatially varying SnapWave bottom friction factors per cell, for quadtree models only. NetCDF file with dimension mesh2d_nFaces (all cells of the quadtree grid in qtrfile, in the same order) and the variables snapwave_fw (incident waves) and snapwave_fwig (infragravity waves; only read, and then required, when snapwave_igwaves = 1). When given, these values replace the uniform snapwave_fw and snapwave_fwig and their snapwave_fw_ratio and snapwave_fwig_ratio above rgh_lev_land. Can be made with HydroMT-SFINCS (quadtree_snapwave_roughness).
+	  :units:		-
+	  :required:		no
+	  :format:		net	
 
 Forcing - Water levels and waves
 -----

@@ -48,26 +48,54 @@ module sfincs_error
    contains
    !
    subroutine stop_sfincs(message, error_code)
-   !
-   ! Write an error message to the log and stop SFINCS with the given error code.
-   !
-   ! Input:
-   !   message    : error message to write to the log
-   !   error_code : exit code
-   !
-   ! Called from: check_file_exists (sfincs_error) and the input and initialization routines
-   !   of many modules
-   !
-   implicit none
-   !
-   integer, intent(in)          :: error_code
-   character(len=*), intent(in) :: message
-   !
-   write(logstr,'(a, a)')'Error   : ', message
-   call write_log(logstr, 1)
-   stop error_code
-   !   
-   end
+      !
+      ! Write an error message to the log and stop SFINCS with the given error code. The log line
+      ! always starts with "Error   : ". A leading "Error" in the message itself (as in
+      ! 'Error ! ...' or 'Error    : ...', used by many callers) is removed, so that the prefix
+      ! appears only once.
+      !
+      ! Input:
+      !   message    : error message to write to the log
+      !   error_code : exit code
+      !
+      ! Called from: check_file_exists (sfincs_error) and the input and initialization routines
+      !   of many modules
+      !
+      implicit none
+      !
+      integer, intent(in)          :: error_code
+      character(len=*), intent(in) :: message
+      !
+      character(len=len(message))  :: text
+      integer                      :: istart
+      !
+      text   = adjustl(message)
+      istart = 1
+      !
+      if (len_trim(text) > 5) then
+         !
+         if (text(1:5) == 'Error' .and. index(' :!', text(6:6)) > 0) then
+            !
+            ! Skip "Error" and the spaces, colons and exclamation marks that follow it
+            !
+            istart = 6
+            !
+            do while (istart < len_trim(text))
+               !
+               if (index(' :!', text(istart:istart)) == 0) exit
+               istart = istart + 1
+               !
+            enddo
+            !
+         endif
+         !
+      endif
+      !
+      write(logstr,'(a, a)')'Error   : ', trim(text(istart:))
+      call write_log(logstr, 1)
+      stop error_code
+      !
+   end subroutine stop_sfincs
    ! 
    function check_file_exists(file_name, file_type, stop_on_error) result(exists)
    !
