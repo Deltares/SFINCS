@@ -276,6 +276,15 @@ The simple culvert uses a single lumped coefficient and a square-root head-diffe
 
 with :math:`\Delta h = z_{s,1} - z_{s,2}`.
 
+From **SFINCS v2.5.1 onwards** this law is the steady state of an update that includes the inertia of the water in the barrel, in the same form as the flux update of SFINCS itself (Bates et al., 2010):
+
+.. math::
+
+   \frac{L}{g A} \frac{dQ}{dt} = \Delta h - \frac{Q |Q|}{c_f^2}, \qquad
+   Q^{n+1} = \frac{Q^n + K \, \Delta t \, \Delta h}{1 + K \, \Delta t \, |Q^n| / c_f^2}, \qquad K = \frac{g A}{L}
+
+with :math:`A` the flow area of the barrel (``area``) and :math:`L` its length (``length``). The square-root law has an infinite slope at :math:`\Delta h = 0`, so that without inertia the discharge can flip sign every time step once the water levels on both sides have become equal. With inertia the discharge changes gradually and the flipping disappears; the discharge in steady flow is not changed. If ``area`` is not given it is derived from the flow coefficient as :math:`A = c_f \sqrt{k / 2g}` with a loss coefficient :math:`k = 1.5`; if ``length`` is not given the distance between the two end points is used. Both only set how fast the discharge responds.
+
 .. list-table::
    :header-rows: 1
    :widths: 22 14 64
@@ -286,6 +295,12 @@ with :math:`\Delta h = z_{s,1} - z_{s,2}`.
    * - **flow_coef**
      - real
      - Lumped discharge coefficient :math:`c_f` from the formula above (units chosen so the formula returns m³/s when ``Δh`` is in m). Required.
+   * - area
+     - real
+     - Flow area :math:`A` of the barrel (m\ :sup:`2`), used for the inertia. Default: derived from ``flow_coef``. From SFINCS v2.5.1 onwards.
+   * - length
+     - real
+     - Barrel length :math:`L` (m), used for the inertia. Default: the distance between ``src_1`` and ``src_2``. From SFINCS v2.5.1 onwards.
 
 All common keys are accepted. Set ``direction = "positive"`` (or use ``type = "check_valve"``) to block backflow.
 
@@ -322,6 +337,8 @@ Let :math:`h_\text{up}` be the upstream depth above :math:`z_\text{sill}`. The b
 
 where :math:`y_c` is the height of the flow-area centroid above the invert, :math:`R` the hydraulic radius, :math:`L` the barrel ``length`` and :math:`n` its ``mannings_n``. Inlet control covers both a free-surface (weir-like) inlet and a drowned (orifice-like) inlet. Outlet control accounts for local entrance/exit losses (lumped in :math:`c_f`), barrel friction and the tailwater level. Both estimates are continuous in the water levels, so the discharge is continuous across regime changes. The cross-section geometry follows from ``shape``:
 
+From **SFINCS v2.5.1 onwards** the outlet-control discharge is the steady state of an update with the inertia of the water in the barrel, as for the simple culvert: :math:`Q^{n+1} = (Q^n + K \Delta t \Delta h) / (1 + K \Delta t |Q^n| K_\text{loss} / (2 g A^2))` with :math:`K = g A / L` and :math:`K_\text{loss}` the loss coefficient :math:`K` above. Inlet control remains an upper limit on the discharge.
+
 - ``"rectangular"``: :math:`A = w\,d`, :math:`y_c = d/2`. :math:`R` uses the open-channel wetted perimeter :math:`w + 2d` when partially full and the closed perimeter :math:`2(w + d)` when full.
 - ``"circular"``: :math:`A`, :math:`y_c` and :math:`R` are those of the circular segment with central angle :math:`\theta = 2 \arccos(1 - 2d/D)`, i.e. :math:`A = \tfrac{D^2}{8}(\theta - \sin\theta)` and wetted perimeter :math:`\tfrac{D}{2}\theta`. At full flow, :math:`A = \pi D^2/4` and :math:`R = D/4`.
 
@@ -355,7 +372,7 @@ where :math:`y_c` is the height of the flow-area centroid above the invert, :mat
      - Discharge coefficient :math:`c_f`, used for inlet control and as the lumped entrance/exit loss :math:`1/c_f^2` in outlet control. Default: **0.6**.
    * - length
      - real
-     - Barrel length :math:`L` (m) for the Manning friction loss. Default: **0.0** (no friction loss).
+     - Barrel length :math:`L` (m) for the Manning friction loss and for the inertia. Default: **0.0** (no friction loss; the distance between ``src_1`` and ``src_2`` is then used for the inertia).
    * - mannings_n
      - real
      - Manning roughness :math:`n` of the barrel (s/m\ :sup:`1/3`). Default: **0.013** (concrete).
@@ -611,6 +628,10 @@ A gate that is closed during a fixed time window and open otherwise:
    [[src_structure.rule]]
    operation = "open"
    when      = "t < 168600 | t >= 201600"
+
+**Limit on the water taken from a cell**
+
+A structure cannot take more than half of the water volume of its donor cell in one time step. From **SFINCS v2.5.1 onwards** this half is shared equally between all structures that are connected to the same cell, so that several structures together cannot empty it. The number of structures in the busiest end cell of each structure is written to the log file ("structures in cell"). A structure with both end points in the same grid cell moves no water; a warning is written to the log file.
 
 **Discharge relaxation: structure_relax**
 
