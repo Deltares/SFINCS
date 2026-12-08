@@ -166,7 +166,7 @@ Advanced user options - currently as alpha/beta functionality:
 * Improvements of the integrated SnapWave solver for wave breaking, and resulting wave-induced setup, on steeper coasts.
 * Added vegetation effects in the integrated SnapWave solver.
 * Added option of forcing incident wave energy at wavemaker.
-* Added hyper-fast, but crude, bathtub option.
+* Added hyper-fast, but scandalous, bathtub option.
 * Improved GPU implementation.
 
 See here a schematic overview of the SFINCS development status as of June 2026, at the time of the v2.4.0 Galibier 2026.01 release.
