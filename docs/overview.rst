@@ -12,7 +12,7 @@ In SFINCS a set of momentum and continuity equations is solved with a first-orde
 Traditionally SFINCS neglects the advection term (SFINCS-LIE), which is generally justified for sub-critical flow conditions. 
 For super-critical flow conditions or when modelling waves, the advection term needs to be solved. 
 For this purpose, the SFINCS-SSWE version can be used (including advection).
-For more information see Leijnse et al. (2020): https://doi.org/10.1016/j.coastaleng.2020.103796
+For more information see Leijnse et al. (2021): https://doi.org/10.1016/j.coastaleng.2020.103796
 
 .. raw:: html
 

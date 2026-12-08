@@ -154,7 +154,7 @@ Parameters for model input
 	  :min:			-100
 	  :max:			100  	  
 	sfacinf
-	  :description:		Curve Number infiltration initial abstraction, i.e. the amount of water lost before runoff starts, such as infiltration or rainfall interception by vegetation. Default = 0.2.
+	  :description:		Curve Number infiltration initial abstraction, i.e. the amount of water lost before run-off starts, such as infiltration or rainfall interception by vegetation. Default = 0.2.
 	  :units:		-
 	  :default:		0.2
 	  :min:			0
@@ -654,7 +654,7 @@ Domain
 	  :required:		no
 	  :format:		net
 	inftype = c2d | cna | cnb | gai | hor | bkt | r2d
-	  :description:		Selects which infiltration method is read from inffile. Bucket mode requires bucket_smax, bucket_k and bucket_loss in inffile. Runoff coefficient mode (r2d) requires runoff (in %) in inffile.
+	  :description:		Selects which infiltration method is read from inffile. Bucket mode requires bucket_smax, bucket_k and bucket_loss in inffile. Run-off coefficient mode (r2d) requires run-off (in %) in inffile.
 	  					NOTE - from the SFINCS v2.5.0 Hautacam release onwards.
 	  :units:		-
 	  :required:		Only when inffile is used

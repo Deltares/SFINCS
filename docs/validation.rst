@@ -26,8 +26,8 @@ Carrier and Greenspan test
 
 
 
-Runup tests
------------
+Run-up tests
+------------
 
 SFINCS-SSWE
 %%%%%%%%%%%

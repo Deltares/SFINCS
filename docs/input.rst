@@ -378,17 +378,17 @@ For spatially varying friction values per cell use the manningfile option, with 
 Infiltration
 ^^^^^^^^^^^^
 
-Infiltration processes play a critical role in flood mitigation as they determine the proportion of rainfall that is absorbed into the soil versus that which becomes surface runoff. The capacity of the ground to infiltrate rainwater is influenced by various factors such as soil type, vegetation cover, and land use, thereby directly influencing flood risk. If the infiltration capacity is exceeded during high-intensity rainfall events, the excess water may lead to rapid surface runoff and potential flooding, thus making it crucial to consider infiltration processes when modelling and predicting flood scenarios.
+Infiltration processes play a critical role in flood mitigation as they determine the proportion of rainfall that is absorbed into the soil versus that which becomes surface run-off. The capacity of the ground to infiltrate rainwater is influenced by various factors such as soil type, vegetation cover, and land use, thereby directly influencing flood risk. If the infiltration capacity is exceeded during high-intensity rainfall events, the excess water may lead to rapid surface run-off and potential flooding, thus making it crucial to consider infiltration processes when modelling and predicting flood scenarios.
 
 SFINCS allows the specification of the following options to account for infiltration:
 
 1.	Uniform constant-in-time value
 2.	Spatially varying constant-in-time value 
-3.	The Curve Number method: empirical rainfall-runoff model 
-4.	The Green-Ampt method: empirical rainfall-runoff model
+3.	The Curve Number method: empirical rainfall-run-off model 
+4.	The Green-Ampt method: empirical rainfall-run-off model
 5.	The Horton infiltration method
 6.	The bucket model: linear reservoir with losses
-7.	Spatially varying constant-in-time runoff coefficient
+7.	Spatially varying constant-in-time run-off coefficient
 
 Spatially uniform infiltration is still specified directly in sfincs.inp with ``qinf``. All modern spatially varying infiltration and bucket-model input should be provided through ``inffile`` together with ``inftype``. The older binary keywords (``qinffile``, ``scsfile``, ``smaxfile``, ``sefffile``, ``ksfile``, ``psifile``, ``sigmafile``, ``f0file``, ``fcfile`` and ``kdfile``) remain available for backward compatibility only and will be removed in a future release of SFINCS.
 
@@ -468,8 +468,8 @@ For spatially varying infiltration values per cell use ``inffile`` with ``inftyp
 The Curve Number method:
 %%%%%%%%%%%%%%%%%%%%%%%%
 
-The Curve Number (CN) method is a popular empirical procedure developed by the USDA Soil Conservation Service for estimating direct runoff volume and peak discharge rate from rainfall events. The method takes into account characteristics of the watershed, such as land use, soil type, and hydrologic conditions, expressed as a single 'Curve Number'. This CN is used to calculate a runoff coefficient, which is then used in determining the volume of runoff from a rainfall event. Within SFINCS, two options of the Curve Number method have been included: without recovery and with recovery during dry periods. Both are described in this manual.
-In its classic form, the Curve Number model uses the following equations to relate total event runoff Q to total event precipitation P:
+The Curve Number (CN) method is a popular empirical procedure developed by the USDA Soil Conservation Service for estimating direct run-off volume and peak discharge rate from rainfall events. The method takes into account characteristics of the watershed, such as land use, soil type, and hydrologic conditions, expressed as a single 'Curve Number'. This CN is used to calculate a run-off coefficient, which is then used in determining the volume of run-off from a rainfall event. Within SFINCS, two options of the Curve Number method have been included: without recovery and with recovery during dry periods. Both are described in this manual.
+In its classic form, the Curve Number model uses the following equations to relate total event run-off Q to total event precipitation P:
 
 **S = (1000./CN - 10)**
 
@@ -507,7 +507,7 @@ For spatially varying infiltration values per cell using the Curve Number method
 	https://deltares.github.io/hydromt_sfincs/latest/_generated/hydromt_sfincs.components.grid.SfincsInfiltration.create_cn.html
 	https://deltares.github.io/hydromt_sfincs/latest/_examples/1_build_from_script.html
 
-The user can also specify the keyword sfacinf, which controls the initial abstraction, i.e. the amount of water lost before runoff starts, such as infiltration, or rainfall interception by vegetation; historically, it has generally been assumed that sfacinf = 0.2 (default); however, for urbanised watersheds lower values can be expected (e.g. 0.05).
+The user can also specify the keyword sfacinf, which controls the initial abstraction, i.e. the amount of water lost before run-off starts, such as infiltration, or rainfall interception by vegetation; historically, it has generally been assumed that sfacinf = 0.2 (default); however, for urbanised watersheds lower values can be expected (e.g. 0.05).
 
 This option doesn't support restart functionality. 
 
@@ -611,21 +611,21 @@ The ``inffile`` must contain the following variables:
 The map output contains the current bucket storage per cell (``bucket_volume``, in m) and the his output contains it per observation point (``point_S``).
 
 
-The runoff coefficient method:
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+The run-off coefficient method:
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 **NOTE - Available from SFINCS v2.5.0 Hautacam release onwards**
 
-With the runoff coefficient method, a fixed percentage of the rainfall in a cell runs off, and the remainder infiltrates.
+With the run-off coefficient method, a fixed percentage of the rainfall in a cell runs off, and the remainder infiltrates.
 Where the spatially varying constant in time method (``c2d``) removes an absolute infiltration rate in mm/hr, this method removes a relative part of the rainfall:
 
 **qinf = (1 - runoff / 100) * precipitation**
 
-A runoff coefficient of 100 % therefore means that all rainfall runs off (no infiltration), and a value of 0 % means that all rainfall infiltrates.
+A run-off coefficient of 100 % therefore means that all rainfall runs off (no infiltration), and a value of 0 % means that all rainfall infiltrates.
 Values outside the range 0-100 are not accepted.
 The method only acts on the rainfall of the current time step, so water that is already in a cell does not infiltrate.
 
-For spatially varying runoff coefficients per cell use ``inffile`` with ``inftype = r2d``, for both regular and quadtree grids:
+For spatially varying run-off coefficients per cell use ``inffile`` with ``inftype = r2d``, for both regular and quadtree grids:
 
 .. code-block:: text
 
@@ -634,16 +634,16 @@ For spatially varying runoff coefficients per cell use ``inffile`` with ``inftyp
 
 The ``inffile`` must contain the following variable:
 
-* ``runoff``: runoff coefficient in %
+* ``runoff``: run-off coefficient in %
 
-**NOTE - The runoff coefficient method is only available through the NetCDF inffile; there is no separate binary file option**
+**NOTE - The run-off coefficient method is only available through the NetCDF inffile; there is no separate binary file option**
 
 
 Storage volume
 ^^^^^^^^^^^^^^
 
 The storage volume for green infrastructure on the 2D grid specifies the maximum storage volume of water per grid cell in cubic metres.
-Water will be stored in this storage volume before it will contribute to surface runoff.
+Water will be stored in this storage volume before it will contribute to surface run-off.
 
 **NOTE - Only usable in subgrid mode (on either regular or quadtree grid)**
 

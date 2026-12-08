@@ -224,7 +224,7 @@ Advanced user options - currently as alpha/beta functionality:
 * Option to include or exclude wind from SFINCS to SnapWave coupling, to include wind growth on wave heights or not.
 * Added Neumann water level boundary condition option.
 * Added downstream riverine water level boundary condition option.
-* Added runup gauge option.
+* Added run-up gauge option.
 * Added variations on drainage structures with movable gates, triggered by either water level exceedance or provided time.
 * Added option to use bcafile astronomical boundary conditions to internally generate tidal water levels at msk=2 boundary, similar to Delft3D.
 * Added option of meteo enhancement factors.
@@ -318,7 +318,7 @@ Other changes:
 
 * Improved stability for cells that become wet after being dry.
 * Extra output variable to NetCDF output files 'status', for easy checking whether a batch of simulations have all run successfully: a value of 0 means no error.
-* Added option to specify in case of a 1 layer model (either quadtree input, or original input), whether you want the output as mesh quadtree NetCDF (1), or regular gridded NetCDF (0, default). Keyword: regular_output_on_mesh (0, default, =logical)
+* Added option to specify in case of a 1 layer model (either quadtree input, or original input), whether you want the output as mesh quadtree NetCDF (1), or regular gridded NetCDF (0, default). Keyword: output_on_quadtree_mesh (0, default, =logical; formerly regular_output_on_mesh)
 * netspwfile input for precipitation should be absolute atmospheric pressure, not the pressure drop.
 * Upgrade Windows compiler to IFX 2024.
 * Upgraded NetCDF version to newer native versions of Unidata: NetCDF 4.9.2 & netcdf-fortran-4.6.1

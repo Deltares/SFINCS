@@ -9,7 +9,7 @@ Welcome to SFINCS's documentation!
 **What is SFINCS?**
 
 SFINCS is a super-fast open-source flood model developed at Deltares. 
-It enables rapid simulation of storm surge, riverine (fluvial) flooding, rainfall-runoff (pluvial), and wave-driven flooding at scales from national and regional to local.
+It enables rapid simulation of storm surge, riverine (fluvial) flooding, rainfall-run-off (pluvial), and wave-driven flooding at scales from national and regional to local.
 Designed to run in minutes instead of days, SFINCS supports scenario testing, operational forecasting, and climate adaptation planning worldwide. 
 
 .. raw:: html
@@ -87,9 +87,9 @@ SFINCS has also been adopted by practitioners for flood risk assessment, emergen
 
 Key publications:
 
-* Introduction and validation of SFINCS: Leijnse, T., van Ormondt, M., Nederhoff, C.M., van Dongeren, A. (2021). Modeling compound flooding in coastal systems using a computationally efficient reduced-physics solver: including fluvial, pluvial, tidal, wind- and wave-driven processes. Coastal Engineering, 165, 103852. DOI: 10.1016/j.coastaleng.2021.103852
+* Introduction and validation of SFINCS: Leijnse, T., van Ormondt, M., Nederhoff, C.M., van Dongeren, A. (2021). Modeling compound flooding in coastal systems using a computationally efficient reduced-physics solver: including fluvial, pluvial, tidal, wind- and wave-driven processes. Coastal Engineering, 163, 103796. DOI: 10.1016/j.coastaleng.2020.103796
 
-* Introduces subgrid enhancements: van Ormondt, M., Leijnse, T., de Goede, R., Nederhoff, K., and van Dongeren, A. (2025). Subgrid corrections for the linear inertial equations of a compound flood model – a case study using SFINCS 2.1.1 Dollerup release, Geosci. Model Dev., 18, 843–861, https://doi.org/10.5194/gmd-18-843-2025
+* Introduces subgrid enhancements: van Ormondt, M., Leijnse, T., de Goede, R., Nederhoff, C.M., and van Dongeren, A. (2025). Subgrid corrections for the linear inertial equations of a compound flood model – a case study using SFINCS 2.1.1 Dollerup release, Geosci. Model Dev., 18, 843–861, https://doi.org/10.5194/gmd-18-843-2025
 
 **Quick overview of the online manual:**
 
