@@ -212,7 +212,7 @@ More parameters for model input (only for advanced users)
 	  :min:			-
 	  :max:			-
 	stopdepth - removed from SFINCS v2.1.1 Dollerup onwards, replaced by 'uvmax'
-	  :description:		Water depth used to determine the minimum time step; below this time step the simulation is classified as unstable and stopped.
+	  :description:		Water depth used to compute the old minimum time step, dtmin = alfa * dxmin / sqrt(g * stopdepth). When the time step fell below dtmin, the simulation was classified as unstable and stopped.
 	  :units:		m
 	  :default:		100
 	  :min:			0

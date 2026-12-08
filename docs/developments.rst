@@ -146,7 +146,7 @@ The code consists of all functionality of the 2025.02 'v2.3.0 Mt. Faber' release
 * Added input variable 'huvmin', minimum depth for calculating velocity (uv = q / max(hu, huvmin)), used for output and advection.
 * Added input variable 'snapwave_waveforces_ratio' which you can set to 0 to turn off wave forces and thus incident wave setup.
 * Made sfincs_his.nc file variables related to waves consistent with other variables (e.g. point_hm0); this is a breaking change for post-processing scripts. Thanks to EgemenAnder for the commits!
-* Renaming of wavemaker-related input variables (e.g. wavemaker_wvmfile), contains legacy variables for backward compatibility.
+* Renamed the wavemaker-related input variables (e.g. wavemaker_wvmfile); the legacy names are still accepted for backward compatibility.
 * Added multiple validation tests in the renewed testbed report of the new quality control testbed version 2.0, now doubled in number of tests!
 
 * New Python setup tools HydroMT-SFINCS release: we recommend using this new version (v2.0.0) instead of the previous release!

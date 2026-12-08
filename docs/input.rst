@@ -575,7 +575,7 @@ The basic form of the Horton equation is expressed as follows:
 
 **f_t = f_c + (f_0 - f_c) exp(-kt)**
 
-In which f_t is the infiltration rate at time t,f_c is the final, constant infiltration rate, f_0 is the initial infiltration rate, k is a decay constant and t is the time since the start of infiltration.
+In which f_t is the infiltration rate at time t, f_c is the final, constant infiltration rate, f_0 is the initial infiltration rate, k is a decay constant and t is the time since the start of infiltration.
 
 Within SFINCS, the Horton method is preferably supplied through ``inffile`` with ``inftype = hor``. The separate binary files listed below are kept for backward compatibility only. For all variables, one needs to specify these values per cell with the same grid-based input as the depfile using a binary file:
 
@@ -994,7 +994,7 @@ Increasing the value of 'nuvisc' increases the viscosity term and thus the inter
 	
 **Drag Coefficients:**
 
-The wind drag coefficients vary with wind speed and implemented as in Delft3D. 
+The wind drag coefficients vary with wind speed and are implemented as in Delft3D. 
 The default values are based on Vatvani et al. (2012). 
 'cdnrb' sets the number of points for which a wind speed 'cdwnd' and a drag coefficient 'cdval' are specified.
 If 'cdnrb' is not specified, the following default values are used:
