@@ -97,7 +97,7 @@ Key publications:
 
 * For a background on recent developments and new features in SFINCS, see "Developments" in this manual.
 
-* For answers on practical steps to start using SFINCS, see "Getting started" in this manual.
+* For answers to practical questions on how to start using SFINCS, see "Getting started" in this manual.
 
 * The main user manual section continues with guidance on model setup, input parameters, output formats, and advanced features such as compiling and customising SFINCS. 
 

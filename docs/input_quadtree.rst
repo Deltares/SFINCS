@@ -8,7 +8,6 @@ Overview
 
 On a regular grid all cells have the same size, so the resolution needed in the area of interest (e.g. a city or a narrow inlet) has to be used everywhere.
 A quadtree grid avoids this: it starts from a coarse regular grid, and cells are split into 4 smaller cells (half the size in x- and y-direction) only where more detail is needed.
-In other words, it is a quadtree refinement of a regular grid, where cells are only split when higher resolution is needed.
 Splitting can be repeated, so a quadtree grid consists of several refinement levels:
 
 * level 1 has the cell size of the coarse grid (dx, dy);
@@ -38,7 +37,7 @@ Rules and properties
    :width: 800px
    :align: center
 
-   Even the SFINCS logo can be meshed: a quadtree grid refines along the edges of the letters and the SFINCS logo, and stays coarse elsewhere.
+   Even the SFINCS logo can be meshed: a quadtree grid refines along the edges of the letters and stays coarse elsewhere.
 
 Quadtree file
 -------------

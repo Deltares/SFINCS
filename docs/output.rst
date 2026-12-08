@@ -17,7 +17,7 @@ A very small average time step compared to what you expect can indicate that the
 With 'writeruntime = 1' the runtime per section is also written to a file 'runtimes.txt' (from the SFINCS v2.5.0 Hautacam release onwards).
 SFINCS then closes, ready to start a new simulation.
 
-Normally SFINCS runs using OpenMP, utilising all computing power of available cores (e.g. all 4).
+Normally SFINCS runs using OpenMP, using all available cores.
 It is therefore not efficient to run multiple SFINCS simulations in parallel; it is advised to just run multiple simulations in series.
 
 **Example**
@@ -153,19 +153,19 @@ Possible problems can be:
 
 * In general the internal time steps of SFINCS might be too large. Possible solution: reduce time steps by supplying a lower value of alpha (e.g. 0.4, default is 0.5), set a higher value for 'hmin_cfl' or set a low enough value of 'dtmax'.
 
-* To analyse which locations are limiting the global time step, enable `timestep_analysis = 1` in `sfincs.inp` to write variables `average_required_timestep` and `percentage_limiting_timestep` to the sfincs_map.nc file. See the Timestep analysis section in the Model settings for more details.
+* To analyse which locations are limiting the global time step, enable `timestep_analysis = 1` in `sfincs.inp` to write variables `average_required_timestep` and `percentage_limiting_timestep` to the sfincs_map.nc file. See the Time step analysis section in the Model settings for more details.
 
 * When only forcing discharges in an otherwise dry domain, the initial time steps can be too large to account for the time steps needed when the discharge starts to flow. Possible solution: make sure that part of the river/domain initially has water (limiting the time step) by specifying either 'zsini' or an 'inifile'.
 
 * When forcing waves, the bzifile time series might contain too rapid changes in water level, so that the internal time steps of SFINCS are too large. Possible solution: reduce time steps by supplying a lower value of alpha (e.g. 0.4, default is 0.5).
 
-* **Tip to check your model**: specify NetCDF output and load the sfincs_map.nc file in a viewer (e.g. QGIS, Quickplot, Panoply, Matlab, Python) and have a look at the variables 'zb' and 'msk'. Then you can see how SFINCS has interpreted the provided elevation and mask input. Do map plots of these variables look weird? Probably something in your input file is not entirely correct!
+* **Tip to check your model**: specify NetCDF output and load the sfincs_map.nc file in a viewer (e.g. QGIS, Quickplot, Panoply, MATLAB, Python) and have a look at the variables 'zb' and 'msk'. Then you can see how SFINCS has interpreted the provided elevation and mask input. Do map plots of these variables look weird? Probably something in your input file is not entirely correct!
 
 * If still more stability is needed, have a look at the input parameter options of 'advlim' or 'hmin_cfl'.
 
 Besides model instabilities, other recurring problems might be:
 
-* A specified (forcing) file or parameter is not read: check whether you specified the name (e.g. netamuamvfile   = netamuamv.nc ) with **ONLY SPACES** between the keyword and argument. SFINCS does not interpret a mixture of spaces and tabs well. This may cause a file or parameter to be read in as 'none', whereafter this is not used in the model simulation as wanted.
+* A specified (forcing) file or parameter is not read: check whether you specified the name (e.g. netamuamvfile   = netamuamv.nc ) with **ONLY SPACES** between the keyword and argument. SFINCS does not interpret a mixture of spaces and tabs well. This may cause a file or parameter to be read in as 'none', so that it is not used in the model simulation.
 
 * Also, check whether a certain expected forcing is coming through. SFINCS writes an overview of the 'Processes' to the screen and to 'sfincs.log' (see the example above), so if you force rainfall but 'Precipitation' says 'no', something probably went wrong with the input file. The same holds for 'Subgrid topography', 'Quadtree refinement', 'Advection', 'Viscosity', 'Coriolis', 'Wind', 'Atmospheric pressure', 'Infiltration', 'Wave paddles' and 'Non-hydrostatic'.
 
@@ -174,7 +174,7 @@ Besides model instabilities, other recurring problems might be:
 Tips and tricks
 ---------------
 
-* **Tip to view NetCDF output while SFINCS is still running**: by default the HDF5 library (used for writing sfincs_map.nc and sfincs_his.nc) locks the output files while SFINCS writes to them, so other programs (e.g. Quickplot, Panoply, Matlab, Python/xarray) cannot open them until the simulation has finished. Disabling HDF5 file locking, by setting the environment variable HDF5_USE_FILE_LOCKING to FALSE before starting SFINCS, allows you to inspect the output during the simulation:
+* **Tip to view NetCDF output while SFINCS is still running**: by default the HDF5 library (used for writing sfincs_map.nc and sfincs_his.nc) locks the output files while SFINCS writes to them, so other programs (e.g. Quickplot, Panoply, MATLAB, Python/xarray) cannot open them until the simulation has finished. Disabling HDF5 file locking, by setting the environment variable HDF5_USE_FILE_LOCKING to FALSE before starting SFINCS, allows you to inspect the output during the simulation:
 
 .. code-block:: text
 
@@ -198,7 +198,7 @@ Output description
 Fill values: dry cells and undefined quantities
 -----------------------------------------------
 
-All variables in sfincs_map.nc and sfincs_his.nc have a fill value of -99999.0, set as the '_FillValue' attribute, so that most tools (e.g. xarray, QGIS, Matlab ncread with fill value handling) read these as NaN.
+All variables in sfincs_map.nc and sfincs_his.nc have a fill value of -99999.0, set as the '_FillValue' attribute, so that most tools (e.g. xarray, QGIS, MATLAB ncread with fill value handling) read these as NaN.
 From the **SFINCS v2.5.0 Hautacam release onwards**, the map, maximum and his output use one rule: the fill value is written where a cell or observation point is dry, where there are no waves, or where a quantity is undefined.
 Cells that are inactive (msk = 0) or fall outside the quadtree/regular output grid get the fill value as well.
 Boundary cells (msk = 2, 3, 5 or 6) that do not share a cell face with a regular cell (msk = 1), typically the corner cells of a boundary, are made inactive at the start of the simulation: they get msk = 0 in the output and fill values in the map and his output.

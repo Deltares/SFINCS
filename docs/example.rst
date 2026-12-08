@@ -6,7 +6,7 @@ Introduction
 
 SFINCS models can be set up using simple ASCII text and/or binary input files, which can be generated on whatever platform suits you best.
 While SFINCS itself is coded in Fortran, it does not matter whether you create the input using a text editor, MATLAB or Python.
-To make the setting up of basic models easier, making a SFINCS model is supported by several open-source options:
+To make setting up basic models easier, several open-source tools are available:
 
 * Python script framework called **'HydroMT'**, with its dedicated plugin **'hydromt_sfincs'** --> highly recommended since 2023
 * Graphical User Interface (GUI) to make SFINCS models interactively: **'Delft Dashboard'** --> the MATLAB DDB GUI is currently deprecated
@@ -34,7 +34,7 @@ Delft Dashboard MATLAB
 
 Delft Dashboard (Van Ormondt et al. 2020 https://doi.org/10.2166/hydro.2020.092) is a quick setup tool GUI for hydrodynamic models that includes setting up SFINCS models.
 The tool can be run in MATLAB or as a standalone executable and has all the basic functionality to set up your basic model using globally available DEMs in an interactive way.
-This tool is phased out in favour of the new Python-based GUI.
+This tool is being phased out in favour of the new Python-based GUI.
 
 Delft Dashboard Python
 ----------------------
@@ -47,7 +47,7 @@ Executable
 We provide pre-compiled versions of SFINCS for you to use directly:
 
 * Windows: https://download.deltares.nl/en/sfincs  
-* Platform independent through Docker (Windows/Linux/Apptainer/HPC): https://hub.docker.com/r/deltares/sfincs-cpu 
+* Platform-independent through Docker (Windows/Linux/Apptainer/HPC): https://hub.docker.com/r/deltares/sfincs-cpu 
 
 Compiling yourself
 ==================
@@ -75,7 +75,7 @@ On Windows (standard)
 
 The standard method to run SFINCS locally is on a Windows machine using a batch file.
 Copy this batch file to the folder where your input files to be used by SFINCS are located.
-The batch file simply calls the executable (add the right path to the folder where sfincs.exe is located) and the general output text file is written to a new text file called 'sfincs_log.txt', see below for an example.
+The batch file simply calls the executable (add the right path to the folder where sfincs.exe is located) and the screen output is written to a text file called 'sfincs_log.txt', see below for an example.
 
 Using a batch file
 ^^^^^^^^^^^^^^^^^^
@@ -160,12 +160,12 @@ Also here, instead of using the latest automatically compiled version, you can a
 For instance, the open-source release version 'sfincs-v2.0.3-Cauberg'.
 
 
-Courses learning SFINCS
-=======================
+SFINCS courses
+==============
 
 Besides the elaborate information available in this manual, we do offer courses to learn from the experts how to set up a SFINCS model, and the theory and philosophy behind the model:
 
-* SFINCS training courses during the DSD are planned yearly; for an up-to-date agenda, see: https://softwaredays.deltares.nl/welcome
+* SFINCS training courses during the Delft Software Days (DSD) are planned yearly; for an up-to-date agenda, see: https://softwaredays.deltares.nl/welcome
 
 * For US/Canada users, online SFINCS training through Deltares USA, see: https://www.deltares-usa.us/book-online
 
@@ -174,7 +174,7 @@ If these dates don't suit you or your organisation, or you want a more advanced 
 Questions and support
 =====================
 
-As Deltares is an NGO project-based organisation, and while we do try to answer all your questions, we simply cannot do this in unlimited depth as the model is provided to you free of charge.
+Deltares is a project-based not-for-profit organisation. While we do try to answer all your questions, we simply cannot do this in unlimited depth, as the model is provided to you free of charge.
 
 If you do have recurring questions about how to set up SFINCS models for your application, consider getting a Software Service Package.
 For more information, send an email to: software@deltares.nl
@@ -193,7 +193,7 @@ Get in touch if you have suggestions how to improve this manual, or put in a pul
 Code
 ----
 
-The SFINCS code is open source as of 16-11-2022, see: https://github.com/Deltares/SFINCS/source
+The SFINCS code is open source as of 16 November 2022, see: https://github.com/Deltares/SFINCS/source
 
 Get in touch if you would like to join us in developing the SFINCS code, or put in a pull request on GitHub with improvements yourself: https://github.com/Deltares/SFINCS/pulls
 

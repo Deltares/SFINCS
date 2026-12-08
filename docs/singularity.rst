@@ -380,7 +380,7 @@ We have set some models up as follows::
   sums/Charleston-subgrid02/sfincs.bzs
   sums/Charleston-subgrid02/sfincs.msk
 
-In this case it is rather simple (two times the same model), but it illustrates the idea. I have used different names so that it is clear that the name **models** can also be changed. After this, copy the shell scripts to the parent directory, so that things look like this::
+In this case it is rather simple (the same model twice), but it illustrates the idea. I have used different names so that it is clear that the name **models** can also be changed. After this, copy the shell scripts to the parent directory, so that things look like this::
 
   noorduin@v-hydrax001 ~/development/model-test $ ls -l
 

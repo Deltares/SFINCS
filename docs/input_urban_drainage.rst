@@ -113,7 +113,7 @@ Piped drainage keys
 	Total zone outfall capacity. Useful when you know what the outfall pipe can deliver but not the design storm it was sized for. SFINCS derives ``design_precip = max_outfall_rate / zone_area * 3.6e6`` from the zone's total polygon-covered area, so per-cell capacity is distributed proportionally to cell area. **Exactly one of** ``design_precip`` **or** ``max_outfall_rate`` **must be provided for piped_drainage zones.**
 
 ``outfall`` (required when ``include_outfall = true``, 2-element array ``[x, y]``)
-	Coordinates of the single point where all zone discharge is summed and deposited. Snapped to the nearest active cell. If no active cell can be found, zone contributions are silently discarded and a warning is logged.
+	Coordinates of the single point where all zone discharge is summed and deposited. Snapped to the nearest active cell. If no active cell can be found, zone contributions are discarded and a warning is logged.
 
 ``include_outfall`` (optional, bool, default ``true``)
 	Set to ``false`` to run the zone without an outfall. Wet cells then always drain at up to ``design_precip``, there is no backflow, and the water does not reappear anywhere — the zone is an unconnected sink. This can be used to mimic a constant-in-time subsurface drainage rate (mm/hr) over the zone.

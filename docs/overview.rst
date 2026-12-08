@@ -26,7 +26,7 @@ Why SFINCS?
 Compound flooding during tropical cyclones and other extreme events results in tremendous amounts of property damage and loss of life. Early warning systems and multi-hazard risk analysis can reduce these impacts. 
 However, large numbers of computations need to be run in a probabilistic approach and in a short time due to uncertainties in the meteorological forcing. 
 Current modelling approaches are either fast but too simple (bathtub approach) or very accurate but too slow (e.g. Delft3D, XBeach).
-SFINCS balances a high computational efficiency with adequate accuracy. Therefore the model is very suitable either to model a large stochastic set of scenarios, to run the same model at a higher resolution or to model larger scales.
+SFINCS balances a high computational efficiency with adequate accuracy. Therefore the model is very suitable to model a large stochastic set of scenarios, to run the same model at a higher resolution or to model larger scales.
 It can thus be used as a quick-scan tool to test possible adaptation and mitigation measures to flooding.
 The scope of the model is therefore different from that of other models in Deltares' modelling suite.
 When highly detailed simulations are needed with a lot of detailed features (or including morphology, salinity etc.), one can use the Delft3D FM Suite, see: https://www.deltares.nl/en/software/delft3d-flexible-mesh-suite/
@@ -131,7 +131,7 @@ Get in touch to hear more about possibilities for fast flash-flood modelling wit
 
 Compound flooding model
 ^^^^^^^^^^^^^^^^^^^^^^^
-In a compound flooding model, all relevant types of forcing from either coastal, coral, riverine or urban models can be combined into 1 domain.
+In a compound flooding model, all relevant types of forcing from coastal, coral, riverine or urban models can be combined into one domain.
 In this way, the joint effect of multiple flood drivers that can enhance flooding can be taken into account.
 
 .. figure:: ./figures/Figure_compound_model.png
@@ -213,11 +213,11 @@ There have been various journal publications and conference posters where SFINCS
 
 * Introduction paper of SFINCS:  "Modeling compound flooding in coastal systems using a computationally efficient reduced-physics solver: including fluvial, pluvial, tidal, wind- and wave-driven processes". Leijnse et al. (2021). https://doi.org/10.1016/j.coastaleng.2020.103796.
 
-* "Uncertainties in coastal flood risk assessments in small island developing states" - Parodi et al. (2020) https://nhess.copernicus.org/articles/20/2397/2020/
+* "Uncertainties in coastal flood risk assessments in small island developing states". Parodi et al. (2020) https://nhess.copernicus.org/articles/20/2397/2020/
 
 * "Hindcast of Pluvial, Fluvial, and Coastal Flood Damage in Houston, Texas during Hurricane Harvey (2017) using SFINCS". Sebastian et al. (2021). https://doi.org/10.1007/s11069-021-04922-3
 
-* "Rapid Assessment of Tsunami offshore propagation and Inundation with D-FLOW Flexible Mesh and SFINCS for the 2011 Tohoku Tsunami in Japan": Röbke et al. (2021) https://doi.org/10.3390/jmse9050453
+* "Rapid Assessment of Tsunami offshore propagation and Inundation with D-FLOW Flexible Mesh and SFINCS for the 2011 Tohoku Tsunami in Japan". Röbke et al. (2021) https://doi.org/10.3390/jmse9050453
 
 * "Efficient and accurate modeling of wave-driven flooding on coral reef-lined coasts: Case Study of Majuro Atoll, Republic of the Marshall Islands". Bertoncelj et al. (2021). https://doi.org/10.5194/egusphere-egu21-5418 
 
@@ -255,7 +255,7 @@ There have been various journal publications and conference posters where SFINCS
 
 * "Compound flood impacts from Hurricane Sandy on New York City in climate-driven storylines". Goulart et al. (2024), Nat. Hazards Earth Syst. Sci., 24, 29–45, https://doi.org/10.5194/nhess-24-29-2024, 2024.
 
-* "Estimating nearshore infragravity wave conditions at large spatial scales". Leijnse et al. (2024). doi: 10.3389/fmars.2024.1355095
+* "Estimating nearshore infragravity wave conditions at large spatial scales". Leijnse et al. (2024). https://doi.org/10.3389/fmars.2024.1355095
 
 * "Integrating incident and infragravity wave effects in a fast compound flood model". Leijnse et al. (2024), EGU General Assembly 2024, Vienna, Austria, 14–19 Apr 2024, EGU24-2106, https://doi.org/10.5194/egusphere-egu24-2106, 2024.
 

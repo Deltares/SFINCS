@@ -5,9 +5,9 @@ Overview
 --------
 
 The input for SFINCS is supplied using various text and binary files, which are linked through the main input file: sfincs.inp.
-Within this section of the user manual all different types of forcing settings and files are discussed.
+The file sfincs.inp uses a keyword/value layout.
+This section of the user manual discusses all types of forcing settings and files.
 The figure below gives an overview of all different types of input files and whether they are required or not.
-This file uses a keyword/value layout.
 For more information regarding specific parameters see the pages 'Input parameters' or 'Output parameters'.
 
 **NOTE - In the manual below, blocks named 'Python example using HydroMT-SFINCS' are included, referring to easy setup functions of the HydroMT-SFINCS Python toolbox:** https://deltares.github.io/hydromt_sfincs/latest/
@@ -26,7 +26,7 @@ Inland drivers of flooding like precipitation and wind can be specified in a num
 This varies from simple spatially uniform time series to spatially varying spiderwebs or grid input types.  
 Furthermore, simple implementations for discharges are included.
 
-Discussed in this user manual are the water level boundaries, discharge points, wind, pressure, rain and waves.
+This section covers water level boundaries, discharge points, wind, pressure, rain and waves.
 
 Water levels
 ------------
@@ -61,7 +61,7 @@ Water level time series
 Then in the file 'sfincs.bzs' the water level time series are specified per input location.
 Times are specified in seconds with respect to SFINCS' internal reference time 'tref', as specified in sfincs.inp.
 
-**NOTE - The time and length of values you prescribe per boundary input location should be the same for all locations in the bzsfile**
+**NOTE - The times and the number of values must be the same for all boundary input locations in the bzsfile**
 
 **bzsfile = sfincs.bzs**
 
@@ -101,9 +101,9 @@ Times are specified in seconds with respect to SFINCS' internal reference time '
 Waves
 -----
 
-When forcing waves, besides providing a bzsfile with slowly varying water level time series, also the same type of file with the quickly varying water level component due to waves can be prescribed as bzifile.
+When forcing waves, in addition to the bzsfile with slowly varying water level time series, a file of the same type with the quickly varying water level component due to waves can be prescribed as bzifile.
 This can contain infragravity and/or short waves.
-Do note that the forced signal should be the incoming wave component only, not including the reflected one, since this is computed by SFINCS internally as well.
+Note that the forced signal should be the incoming wave component only, not including the reflected one, since this is computed by SFINCS internally as well.
 The signal should have a mean of about 0.
 
 **NOTE - The specified times should be the same in both the bzs and bzi files - typically at intervals of a few seconds**
@@ -268,7 +268,7 @@ There are a few different options to specify wind and rain input:
 
 4) Use a spatially uniform input for wind and rain, which is faster but also simpler.
 
-5) Make a combination, for instance use a spiderweb for the wind input and a spatially uniform rain-input. When combining, test whether the forcing is as wanted since not all combinations of the above options may be supported, and support may differ between code versions.
+5) Make a combination, for instance, use a spiderweb for the wind input and spatially uniform rain input. When combining, test whether the forcing is as wanted since not all combinations of the above options may be supported, and support may differ between code versions.
 
 **NOTE - amprblock - keyword controlling whether the input precipitation rate is kept constant for the duration of the input time interval (block interpolation, amprblock = 1, default), or whether it is interpolated linearly in time (amprblock = 0).**
 
@@ -284,8 +284,8 @@ Spatially varying spiderweb
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The option of forcing spiderweb files is only relevant for tropical cyclones, as these time- and space-varying wind fields are constructed and written in a polar coordinate system.
-For generation of these spiderweb files use Deltares' Wind Enhancement Scheme tool (WES, see https://content.oss.deltares.nl/delft3d/manuals/Delft3D-WES_User_Manual.pdf, OET Matlab equivalent, the Coastal Hazards Toolkit or other methods).
-There are two options for spatially varying spiderweb input. There is the 'traditional' ASCII format and the NetCDF option. Both options support the possibility to include rainfall too.
+To generate spiderweb files, use the Deltares Wind Enhancement Scheme tool (WES, see https://content.oss.deltares.nl/delft3d/manuals/Delft3D-WES_User_Manual.pdf), its OET MATLAB equivalent, the Coastal Hazards Toolkit or other methods.
+There are two options for spatially varying spiderweb input. There is the 'traditional' ASCII format and the NetCDF option. Both options can include rainfall.
 By default, it is assumed that the coordinates in the spiderweb files are in x&y (metres), in the same coordinate system as the SFINCS grid.
 In case only a version with lat&lon coordinates (degrees) is available, this can be converted within SFINCS itself by specifying 'utmzone=16N' (northern hemisphere) or 'utmzone=36S' (southern hemisphere) in sfincs.inp.
 
@@ -382,7 +382,7 @@ Spatially varying gridded NetCDF
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The same spatially varying gridded input as with the Delft3D ASCII input files can be specified using FEWS-compatible NetCDF input files.
-Here for the wind the amu&amv files are combined into one NetCDF file (netamuamvfile), the precipitation is in a separate input file (netamprfile) as well as the atmospheric pressure (netampfile).
+The wind components (amu and amv) are combined in one NetCDF file (netamuamvfile); precipitation (netamprfile) and atmospheric pressure (netampfile) each have their own file.
 
 A NetCDF file in this format can easily be made with HydroMT-SFINCS functions.
 See the links below for more information.

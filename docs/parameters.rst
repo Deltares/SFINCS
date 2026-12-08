@@ -15,25 +15,25 @@ Parameters for model input
 	  :units:		-
 	  :default:		0
 	  :min:			1
-	  :max:			Inf (recommended is to limit the total number of active cells to max 3 million)
+	  :max:			Inf (it is recommended to keep the total number of active cells below 3 million)
 	nmax
 	  :description:		Number of grid cells in y-direction
 	  :units:		-
 	  :default:		0
 	  :min:			1
-	  :max:			Inf (recommended is to limit the total number of active cells to max 3 million)	  
+	  :max:			Inf (it is recommended to keep the total number of active cells below 3 million)	  
 	dx
 	  :description:		Grid size in x-direction
 	  :units:		m
 	  :default:		0
 	  :min:			1.0e-3
-	  :max:			Inf (recommended is a maximum grid size of 1000 metres)
+	  :max:			Inf (a grid size of at most 1000 metres is recommended)
 	dy
 	  :description:		Grid size in y-direction
 	  :units:		m
 	  :default:		0
 	  :min:			1.0e-3
-	  :max:			Inf (recommended is a maximum grid size of 1000 metres)	  
+	  :max:			Inf (a grid size of at most 1000 metres is recommended)	  
 	x0
 	  :description:		X-coordinate of the first grid cell corner (1,1), not the centre of the grid cell, in projected UTM zone.
 	  :units:		m in projected UTM zone
@@ -59,7 +59,7 @@ Parameters for model input
 	  :min:			0
 	  :max:			1
 	advection_scheme	
-	  :description:		Advection scheme selection; the new scheme 'upw1' is the default. Original implementation from Leijnse et al. (2021) can be selected as 'advection_scheme = original' for backward compatibility. NOTE - from SFINCS 2024.01 release onwards.
+	  :description:		Advection scheme selection; the new scheme 'upw1' is the default. The original implementation from Leijnse et al. (2021) can be selected as 'advection_scheme = original' for backward compatibility. NOTE - from SFINCS 2024.01 release onwards.
 	  :units:		-	
 	  :default:		upw1	
 	  :min:			upw1	
@@ -71,13 +71,13 @@ Parameters for model input
 	  :min:			0
 	  :max:			9999  
 	alpha	
-	  :description:		Numerical time step reduction for CFL-condition. Decrease for additional numerical stability, minimum value is 0.1 and maximum is 0.75.
+	  :description:		Time step reduction factor for the CFL condition. Decrease for more numerical stability; the minimum is 0.1 and the maximum 0.75.
 	  :units:		-	
 	  :default:		0.5		
 	  :min:			0.1 (recommended)	
 	  :max:			0.75 (recommended)		
 	friction2d	
-	  :description:		Option to also include the 2D component in the friction term (friction2d = true, default). Original implementation from Leijnse et al. (2021) can be selected as 'friction2d = false' for backward compatibility. NOTE - from SFINCS 2024.01 release onwards.
+	  :description:		Option to also include the 2D component in the friction term (friction2d = true, default). The original implementation from Leijnse et al. (2021) can be selected as 'friction2d = false' for backward compatibility. NOTE - from SFINCS 2024.01 release onwards.
 	  :units:		-	
 	  :default:		true		
 	  :min:			false	
@@ -108,14 +108,14 @@ Parameters for model input
 	  :min:			0
 	  :max:			1
 	viscosity
-	  :description:		Turns on the viscosity term in the momentum equation (viscosity = 1), advised to combine with theta = 1.0.
+	  :description:		Turns on the viscosity term in the momentum equation (viscosity = 1), best combined with theta = 1.0.
 	  :units:		-
 	  :default:		0
 	  :preferred:		1
 	  :min:			0
 	  :max:			1
 	nuviscdim
-	  :description:		Deprecated after Cauberg release of SFINCS.
+	  :description:		Deprecated after the Cauberg release of SFINCS.
 	  :units:		-  
 	nuvisc
 	  :description:		Viscosity coefficient 'per metre of grid cell length', used if 'viscosity=1' and multiplied internally with the grid cell size (per quadtree level in quadtree mesh mode).
@@ -212,20 +212,20 @@ More parameters for model input (only for advanced users)
 	  :min:			-
 	  :max:			-
 	stopdepth - removed from SFINCS v2.1.1 Dollerup onwards, replaced by 'uvmax'
-	  :description:		Water depth used to compute the old minimum time step, dtmin = alfa * dxmin / sqrt(g * stopdepth). When the time step fell below dtmin, the simulation was classified as unstable and stopped.
+	  :description:		Water depth used to compute the old minimum time step, dtmin = alpha * dx_min / sqrt(g * stopdepth). When the time step fell below dtmin, the simulation was classified as unstable and stopped.
 	  :units:		m
 	  :default:		100
 	  :min:			0
 	  :max:			Inf	  
 	wiggle_suppression
-	  :description:		Suppresses 2*dt oscillations of the water level in subgrid cells. With wiggle_detect = 1 (default): if the acceleration of the water level in cell nm is large and positive and in nmu large and negative, or vice versa, a limiter is applied to the flux. With wiggle_detect = 0: the flux increment at a uv point is under-relaxed with the factor phi / alpha^2, where alpha is the CFL number (keyword alpha) and phi is the wet-area fraction of the least wet of the two neighbouring cells; the factor is at least wiggle_facmin and at most 1 (fully wet cells are not affected). Only for subgrid mode.
+	  :description:		Suppresses 2*dt oscillations of the water level in subgrid cells. With wiggle_detect = 1 (default): if the water level acceleration is large and positive in one cell and large and negative in its neighbour across the uv point, or vice versa, a limiter is applied to the flux. With wiggle_detect = 0: the flux increment at a uv point is under-relaxed with the factor phi / alpha^2, where alpha is the CFL number (keyword alpha) and phi is the wet-area fraction of the least wet of the two neighbouring cells; the factor is at least wiggle_facmin and at most 1 (fully wet cells are not affected). Only for subgrid mode.
 	  :units:		logical
 	  :default:		True - updated from SFINCS v2.2.0 onwards
 	  :min:			False
 	  :max:			True
 	  :limitation:	Only for subgrid mode
 	cbrt
-	  :description:		Cube root of the water depth in the friction term (h^(7/3), and h^(5/3) at points that just became wet). 'exact' uses the power function; 'fast' uses an approximation without the power function that overestimates h^(1/3) by at most 0.13 %. In the testbed, 'fast' reduced the run time by about 10-20 %.
+	  :description:		Method used to compute the cube root of the water depth in the friction term (h^(7/3), and h^(5/3) at points that just became wet). 'exact' uses the power function; 'fast' uses an approximation without the power function that overestimates h^(1/3) by at most 0.13 %. In test runs, 'fast' reduced the run time by about 10-20 %.
 	  :units:		-
 	  :default:		exact
 	  :min:			exact
@@ -312,7 +312,7 @@ More parameters for model input (only for advanced users)
 	  :min:			-
 	  :max:			-
 	h73table - deprecated after SFINCS v2.5.0, the keyword is ignored, replaced by 'cbrt'
-	  :description:		Option to use lookup table to calculate nonlinear term h^(7/3) in momentum equation. The lookup table has been removed; a model that sets h73table gives a warning, and the keyword has no effect. Use cbrt = fast for a fast approximation instead (about 10-20 % shorter run time in the testbed).
+	  :description:		Option to use a lookup table to calculate the nonlinear term h^(7/3) in the momentum equation. The lookup table has been removed; a model that sets h73table gives a warning, and the keyword has no effect. Use cbrt = fast for a fast approximation instead (about 10-20 % shorter run time in test runs).
 	  :units:		logical
 	  :default:		0
 	  :min:			0
@@ -330,7 +330,7 @@ More parameters for model input (only for advanced users)
 	  :min:			-1
 	  :max:			Inf
 	btrelax
-	  :description:		Relaxation time scale of the mean flow velocity at water level boundary points, avoids persistent jets shooting into the model from the boundary.
+	  :description:		Relaxation time scale of the mean flow velocity at water level boundary points, which avoids persistent jets shooting into the model from the boundary.
 	  :units:		s
 	  :default:		3600
 	  :min:			0
@@ -445,7 +445,7 @@ Parameters for model output
 	  :units:		-
 	  :default:		20000101 000000
 	t0out
-	  :description:		Start time of the map, his and max output window, in seconds since 'tref'. Map and his output start at 't0out', and the first max output covers 't0out' until 't0out + dtmaxout' (maxima before 't0out' are discarded). Also the 'dtrstout' interval counts from 't0out'. Values before 'tstart' are set to 'tstart'.
+	  :description:		Start time of the map, his and max output window, in seconds since 'tref'. Map and his output start at 't0out', and the first max output covers 't0out' until 't0out + dtmaxout' (maxima before 't0out' are discarded). The 'dtrstout' interval also counts from 't0out'. Values before 'tstart' are set to 'tstart'.
 	  					NOTE - his output and the max window start at 't0out' from the SFINCS v2.5.0 Hautacam release onwards.
 	  :units:		s
 	  :default:		'tstart' in seconds since 'tref'
@@ -532,7 +532,7 @@ Parameters for model output
 	  :units:		-
 	  :default:		0		    	 
 	storehmean
-	  :description:		Flag to turn on writing 'hmax' as estimated mean water depth in subgrid cell for subgrid mode on 'dtmaxout' interval during simulation (storehmean = 1)
+	  :description:		Flag to turn on writing 'hmax' as the estimated mean water depth in the subgrid cell for subgrid mode on 'dtmaxout' interval during simulation (storehmean = 1)
 	  					NOTE - only used if subgrid model, and if storehsubgrid = 1
 	  :units:		logical
 	  :default:		0		   
@@ -654,7 +654,7 @@ Domain
 	  :required:		no
 	  :format:		net
 	inftype = c2d | cna | cnb | gai | hor | bkt | r2d
-	  :description:		Selects which infiltration method is read from inffile. Bucket mode requires bucket_smax, bucket_k and bucket_loss in inffile. Run-off coefficient mode (r2d) requires run-off (in %) in inffile.
+	  :description:		Selects which infiltration method is read from inffile. Bucket mode requires bucket_smax, bucket_k and bucket_loss in inffile. Run-off coefficient mode (r2d) requires the variable ``runoff`` (in %) in inffile.
 	  					NOTE - from the SFINCS v2.5.0 Hautacam release onwards.
 	  :units:		-
 	  :required:		Only when inffile is used
@@ -710,7 +710,7 @@ Domain
 	  :required:		no	  
 	  :format:		bin	 		  	   	  
 	sbgfile = sfincs.sbg
-	  :description:		File containing subgrid tables, only needed by SFINCS if you want to run your model in the subgrid mode. Recommended NetCDF file input option available from SFINCS 2024.01 release onwards as in Van Ormondt et al. 2024, binary file option still possible for backward compatibility.
+	  :description:		File containing subgrid tables, only needed by SFINCS if you want to run your model in the subgrid mode. The recommended NetCDF format is available from the SFINCS 2024.01 release onwards (Van Ormondt et al., 2024); the binary format is still supported for backward compatibility.
 	  :units:		-
 	  :required:		Only for running SFINCS in subgrid mode	  
 	  :format:		new is NetCDF, old is binary		  
@@ -735,7 +735,7 @@ Domain
 	  :required:		no
 	  :format:		**bin**		
 	rstfile = sfincs.rst
-	  :description:		More advanced restart file that can also contain fluxes and velocities. As produced by SFINCS if dtrstout > 0 OR trstout > 0. Type of restart - 1: zs, qx, qy, umean and vmean  - 2: zs, qx, qy - 3: zs
+	  :description:		Restart file, which can also contain fluxes and velocities, as written by SFINCS if dtrstout > 0 or trstout > 0. Type of restart - 1: zs, qx, qy, umean and vmean  - 2: zs, qx, qy - 3: zs
 	  :units:		-
 	  :required:		no 
 	  :format:		bin	
@@ -754,7 +754,7 @@ Forcing - Water levels and waves
 	  :required:		Only when specifying water levels.
 	  :format:		asc	 	
 	bzifile = sfincs.bzi
-	  :description:		In the file 'sfincs.bzi' the quickly varying water level time series due to incoming waves are specified per input location. Do note that the input time step should be the same in both the bzs and bzi files!
+	  :description:		In the file 'sfincs.bzi' the quickly varying water level time series due to incoming waves are specified per input location. Note that the input time step should be the same in both the bzs and bzi files!
 	  :units:		m around mean water level of bzsfile
 	  :required:		Only when specifying waves.
 	  :format:		asc		
@@ -856,7 +856,7 @@ Structures
 	  :required:		no
 	  :format:		asc	 
 	drnfile = sfincs.drn
-	  :description:		Drainage structures (pumps, culverts, check valves and gates), specified in a TOML file with one [[src_structure]] block per structure. The legacy fixed-column ASCII format (type=1 is drainage pump, type=2 is culvert, type=3 is check valve, type=4/5 is gate) is still accepted. See 'Drainage Structures' in the user manual for the full schema.
+	  :description:		Drainage structures (pumps, culverts, check valves and gates), specified in a TOML file with one [[src_structure]] block per structure. The legacy fixed-column ASCII format (type=1 is drainage pump, type=2 is culvert, type=3 is check valve, type=4/5 is gate) is still accepted. See 'Drainage structures' in the user manual for the full schema.
 	  					NOTE - TOML format from the SFINCS v2.5.0 Hautacam release onwards.
 	  :units:		coordinates: m in projected UTM zone, discharges in m^3/s.
 	  :required:		no
