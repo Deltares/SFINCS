@@ -56,10 +56,6 @@ module sfincs_output
    !     output.
    !     Called from: write_output (sfincs_output)
    !
-   !   write_rst_file(t)
-   !     Write a binary restart file for time t.
-   !     Called from: write_output (sfincs_output)
-   !
    ! ------------ Copyright notice SFINCS ------------
    !
    ! Copyright (C)  Stichting Deltares, 2016-2026.
@@ -185,7 +181,7 @@ module sfincs_output
    end subroutine
 
    
-   subroutine write_output(t,write_map,write_his,write_max,write_rst,ntmapout,ntmaxout,nthisout)
+   subroutine write_output(t,write_map,write_his,write_max,write_rst,ntmapout,ntmaxout,nthisout,t_model)
    !
    ! Write the map, maximum, his and restart output that is due at time t.
    !
@@ -198,14 +194,17 @@ module sfincs_output
    !   ntmapout  : index of the map output time
    !   ntmaxout  : index of the maximum output time
    !   nthisout  : index of the his output time
+   !   t_model   : (optional) model time of the time step [s since tref], which can be later
+   !               than the output time t; stored in the netCDF restart file
    !
    ! Called from: sfincs_update (sfincs_lib), finalize_output (sfincs_output)
    !
    use sfincs_data
    use sfincs_timers
-   use sfincs_src_structures, only: nr_src_structures
-   use sfincs_discharges,     only: nr_discharge_points
-   use sfincs_urban_drainage, only: nr_urban_drainage_zones
+   use sfincs_src_structures,     only: nr_src_structures
+   use sfincs_discharges,         only: nr_discharge_points
+   use sfincs_urban_drainage,     only: nr_urban_drainage_zones
+   use sfincs_initial_conditions, only: write_restart_file
    !
    implicit none
    !
@@ -213,6 +212,7 @@ module sfincs_output
    logical  :: write_max
    logical  :: write_his
    logical  :: write_rst
+   real*8, intent(in), optional :: t_model
    !
    integer  :: ntmapout
    integer  :: ntmaxout
@@ -253,6 +253,34 @@ module sfincs_output
             !$acc update host(GA_sigma, GA_F)
          elseif (inftype == 'hor') then
             !$acc update host(rain_T1)
+         endif
+         !
+         if (restart_file_format == 'net') then
+            !
+            ! States that only the netCDF restart file holds
+            !
+            !$acc update host(uv, kfuv)
+            !
+            if (subgrid) then
+               !$acc update host(z_volume)
+            endif
+            !
+            if (use_storage_volume) then
+               !$acc update host(storage_volume)
+            endif
+            !
+            if (wiggle_suppression) then
+               !$acc update host(zs0, zsderv, z_wetfrac)
+            endif
+            !
+            if (inftype == 'cnb') then
+               !$acc update host(scs_P1, scs_F1, scs_S1, scs_rain, rain_T1, qinfmap)
+            elseif (inftype == 'gai') then
+               !$acc update host(rain_T1, qinfmap)
+            elseif (inftype == 'hor') then
+               !$acc update host(qinfmap)
+            endif
+            !
          endif
          !
       endif
@@ -349,11 +377,15 @@ module sfincs_output
    endif
    !
    !      
-   ! Binary restart file
+   ! Restart file (binary or netCDF)
    !
    if (write_rst) then
       !
-      call write_rst_file(t)
+      if (present(t_model)) then
+         call write_restart_file(t, t_model)
+      else
+         call write_restart_file(t, t)
+      endif
       !
    endif
    !      
@@ -856,90 +888,6 @@ module sfincs_output
       close(966)
       !
    endif
-   !
-   end subroutine
-   
-   subroutine write_rst_file(t)
-   !
-   ! Write a binary restart file for time t.
-   !
-   ! Input:
-   !   t : current model time [s since tref]
-   !
-   ! Called from: write_output (sfincs_output)
-   !
-   use sfincs_data
-   use sfincs_date
-   !
-   implicit none
-   !
-   character*256 :: file_name
-   character*15  :: tstring
-   real*8        :: t
-   real*8        :: tt
-   !
-   real*4, dimension(:),   allocatable :: zs4
-   !
-   allocate(zs4(np))
-   !
-   ! Map from real*8 to real*4
-   zs4 = zs
-   !
-   tt = 1.0*int(t)
-   tstring = time_to_string(tt, trefstr)
-   write(file_name,'(A,A,A)')'sfincs.',tstring,'.rst'
-   !
-   open(unit = 911, status = 'replace', file = trim(file_name), form = 'unformatted')
-   !
-   ! Restartfile flavours:
-   ! 1: zs, q, uvmean  
-   ! 2: zs, q 
-   ! 3: zs  - 
-   ! 4: zs, q, uvmean and cnb infiltration (writing scs_Se)
-   ! 5: zs, q, uvmean and gai infiltration (writing GA_sigma & GA_F)
-   ! 6: zs, q, uvmean and hor infiltration (writing rain_T1)   
-   !
-   ! Write for Infiltration methods (rsttype 4 or 5 or 6)
-   !
-   if (inftype == 'cnb' .or. inftype == 'gai' .or. inftype == 'hor') then
-      !
-      if (inftype == 'cnb') then
-         !
-         write(911)4
-         write(911)zs4
-         write(911)q
-         write(911)uvmean
-         write(911)scs_Se
-         !
-      elseif (inftype == 'gai') then
-         !
-         write(911)5
-         write(911)zs4
-         write(911)q
-         write(911)uvmean
-         write(911)GA_sigma
-         write(911)GA_F
-         !
-      elseif (inftype == 'hor') then
-         !
-         write(911)6
-         write(911)zs4
-         write(911)q
-         write(911)uvmean
-         write(911)rain_T1
-         !
-      endif
-      !
-   else ! default option remains type 1 without infiltration in restart
-      !
-      write(911)1    
-      write(911)zs4     
-      write(911)q ! Note: q is actually larger than npuv! It has size npuv + ncuv + 1
-      write(911)uvmean
-      !
-   endif   
-   ! 
-   close(911)
    !
    end subroutine
 

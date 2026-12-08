@@ -65,6 +65,7 @@ module sfincs_lib
    use sfincs_data
    use sfincs_date
    use sfincs_output
+   use sfincs_initial_conditions, only: set_restart_time
    use sfincs_ncinput
    use sfincs_ncoutput
    use sfincs_momentum
@@ -230,6 +231,11 @@ module sfincs_lib
    tout        = t0
    dt          = 1.0e-6 ! First time step very small
    min_dt      = 1.0e-6 ! First time step very small
+   !
+   ! A netCDF restart file holds the model time and time step of the time step at which it was
+   ! written; continue from these when tstart is the time of the restart file
+   !
+   call set_restart_time(t, min_dt)
    dtavg       = 0.0    ! average time step
    maxdepth    = 999.0  ! maximum depth over time step
    maxmaxdepth = 0.0    ! maximum depth over entire simulation
@@ -558,7 +564,7 @@ module sfincs_lib
          !
          ! if (.not. fixed_output_intervals) tout = t
          !
-         call write_output(tout, write_map, write_his, write_max, write_rst, ntmapout, ntmaxout, nthisout)
+         call write_output(tout, write_map, write_his, write_max, write_rst, ntmapout, ntmaxout, nthisout, t)
          !
       endif
       !      

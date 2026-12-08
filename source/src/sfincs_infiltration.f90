@@ -280,11 +280,13 @@ contains
       !
       ! 3) Now allocate and read spatially-varying inputs 
       !
-      if (infiltration) then
+      if (infiltration .and. .not. allocated(qinfmap)) then
+         !
+         ! An infiltration rate read from a restart file is kept
          !
          allocate(qinfmap(np))
          qinfmap = 0.0
-         ! 
+         !
       endif
       !
       ! 4) Pre-check whether netcdf infiltration file exists - once
@@ -550,9 +552,15 @@ contains
    qinffield = 0.0
    call read_infiltration_field('smax', smaxfile, qinffield)
    !
-   allocate(scs_Se(np))
-   scs_Se = 0.0
-   call read_infiltration_field('seff', sefffile, scs_Se)
+   ! States read from a restart file are kept (here and below)
+   !
+   if (.not. allocated(scs_Se)) then
+      !
+      allocate(scs_Se(np))
+      scs_Se = 0.0
+      call read_infiltration_field('seff', sefffile, scs_Se)
+      !
+   endif
    !
    allocate(ksfield(np))
    ksfield = 0.0
@@ -566,16 +574,40 @@ contains
    !
    ! Allocate support variables
    !
-   allocate(scs_P1(np))
-   scs_P1 = 0.0
-   allocate(scs_F1(np))
-   scs_F1 = 0.0
-   allocate(rain_T1(np))
-   rain_T1 = 0.0
-   allocate(scs_S1(np))
-   scs_S1 = 0.0
-   allocate(scs_rain(np))
-   scs_rain = 0
+   if (.not. allocated(scs_P1)) then
+      !
+      allocate(scs_P1(np))
+      scs_P1 = 0.0
+      !
+   endif
+   !
+   if (.not. allocated(scs_F1)) then
+      !
+      allocate(scs_F1(np))
+      scs_F1 = 0.0
+      !
+   endif
+   !
+   if (.not. allocated(rain_T1)) then
+      !
+      allocate(rain_T1(np))
+      rain_T1 = 0.0
+      !
+   endif
+   !
+   if (.not. allocated(scs_S1)) then
+      !
+      allocate(scs_S1(np))
+      scs_S1 = 0.0
+      !
+   endif
+   !
+   if (.not. allocated(scs_rain)) then
+      !
+      allocate(scs_rain(np))
+      scs_rain = 0
+      !
+   endif
    !
    end subroutine
 
@@ -613,15 +645,31 @@ contains
    inf_kr     = sqrt(ksfield/25.4) / 75       ! Note that we assume ksfield to be in mm/hr, convert it here to inch/hr (/25.4)
                                               ! /75 is conversion to recovery rate (in days)
    !
-   allocate(rain_T1(np))                      ! minimum amount of time that a soil must remain in recovery
-   rain_T1    = 0.0
+   ! States read from a restart file are kept
+   !
+   if (.not. allocated(rain_T1)) then
+      !
+      allocate(rain_T1(np))                   ! minimum amount of time that a soil must remain in recovery
+      rain_T1 = 0.0
+      !
+   endif
    !
    ! Allocate support variables
    !
-   allocate(GA_sigma(np))                     ! variable for sigma_max_du
-   GA_sigma   = GA_sigma_max
-   allocate(GA_F(np))                         ! total infiltration
-   GA_F       = 0.0
+   if (.not. allocated(GA_sigma)) then
+      !
+      allocate(GA_sigma(np))                  ! variable for sigma_max_du
+      GA_sigma = GA_sigma_max
+      !
+   endif
+   !
+   if (.not. allocated(GA_F)) then
+      !
+      allocate(GA_F(np))                      ! total infiltration
+      GA_F = 0.0
+      !
+   endif
+   !
    allocate(GA_Lu(np))                        ! depth of upper soil recovery zone
    GA_Lu      = 4 * sqrt(25.4) * sqrt(ksfield) ! Equation 4-33
    !
@@ -674,10 +722,14 @@ contains
    allocate(qinffield(np))
    qinffield = horton_f0/3600/1000
    !
-   ! Estimate of time
+   ! Estimate of time; read from a restart file it is kept
    !
-   allocate(rain_T1(np))
-   rain_T1 = 0.0
+   if (.not. allocated(rain_T1)) then
+      !
+      allocate(rain_T1(np))
+      rain_T1 = 0.0
+      !
+   endif
    !
    end subroutine
 
