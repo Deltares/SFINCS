@@ -1,8 +1,8 @@
 ﻿User manual - Structures
-==========
+=========================
 
 Overview
------
+--------
 
 The input for SFINCS is supplied using various text and binary files, which are linked through the main input file: sfincs.inp.
 This section of the user manual describes the different types of structures that can be used to represent flood hazard reduction measures, together with their input settings and files.
@@ -15,7 +15,7 @@ For more information regarding specific parameters, see the pages 'Input paramet
    :width: 800px
    :align: center
 
-   Overview of input file of SFINCS with indication whether they are required or not
+   Overview of the input files of SFINCS, indicating whether they are required or not
 
 Flow-blocking structures
 ------------------------
@@ -23,7 +23,7 @@ Flow-blocking structures
 SFINCS provides several types of structures that block or throttle the flow of water between grid cells, which can be used to simulate flood hazard reduction measures.
 
 Thin dam
-^^^^^
+^^^^^^^^
 
 A thin dam blocks the cell-to-cell connections (u/v faces) that the polyline snaps to, acting as an infinitely high wall along those faces. Flow parallel to the dam is unaffected — only the normal-component fluxes across the snapped faces are set to zero.
 Multiple polylines can be supplied within a single file.
@@ -47,7 +47,7 @@ The supplied polylines are snapped onto the SFINCS grid within the model.
 	NAME2 
 	2 2 %size data
 	<x0> <y0> %start of polyline 2
-	<xend> <yend>  %end of polyline 1
+	<xend> <yend>  %end of polyline 2
 	
 	e.g.
 	
@@ -70,13 +70,13 @@ The supplied polylines are snapped onto the SFINCS grid within the model.
 		merge=True
 	)
 	
-	More information: 
-	https://deltares.github.io/hydromt_sfincs/latest/_generated/hydromt_sfincs.components.geometries.SfincsThinDams.create.html
+More information:
+https://deltares.github.io/hydromt_sfincs/latest/_generated/hydromt_sfincs.components.geometries.SfincsThinDams.create.html
 
 Weirs
 ^^^^^
 
-Weirs are similar to a thin dam, but with a finite crest elevation (like a levee).
+Weirs are similar to thin dams, but with a finite crest elevation (like a levee).
 When the water level on either or both sides of the weir is higher than the weir crest, a flux over the weir is calculated.
 A distinction is made between free (modular) flow and submerged flow, using a broad-crested weir formula:
 
@@ -92,13 +92,13 @@ where :math:`h_1 = \max(z_{s,\text{up}} - z_\text{weir},\, 0)` is the head above
 
 Each point in the weir file carries its x and y location, the crest elevation z, and the :math:`C_d` coefficient.
 The supplied polylines are snapped onto the SFINCS grid within the model.
-While running SFINCS, the number of structure uv-points found (after snapping) is displayed, e.g.::
+While running SFINCS, the number of structure u/v points found (after snapping) is displayed, e.g.::
 
    Info : 7932 structure u/v points found
 
 Note that this is the count after snapping to the grid (at most 2 per grid cell), not the number of points supplied in the input.
 
-The snapped coordinates are available in sfincs_his.nc as structure_x, structure_y & structure_height from SFINCS v2.0.2 onwards.
+The snapped coordinates are available in sfincs_his.nc as structure_x, structure_y and structure_height from SFINCS v2.0.2 onwards.
 
 **weirfile = sfincs.weir**
 
@@ -136,14 +136,14 @@ The snapped coordinates are available in sfincs_his.nc as structure_x, structure
 		merge=True
 	)
 	
-	More information: 
-	https://deltares.github.io/hydromt_sfincs/latest/_generated/hydromt_sfincs.components.geometries.SfincsWeirs.create.html
+More information:
+https://deltares.github.io/hydromt_sfincs/latest/_generated/hydromt_sfincs.components.geometries.SfincsWeirs.create.html
 
 **NOTE - If your weir elevation is unknown a priori, you can also let HydroMT-SFINCS derive this from an input (high-resolution) DEM by specifying 'dep'**
 
 **NOTE - If your weir elevation is unknown a priori, you can also let HydroMT-SFINCS derive this from an input (low-resolution) DEM by specifying 'dep' and adding a certain assumed elevation 'dz'**
 
-Drainage Structures
+Drainage structures
 -------------------
 
 .. important::
@@ -161,7 +161,7 @@ Drainage Structures
 
 SFINCS supports four types of internal drainage structures that move water between two grid cells without resolving the flow through a physical momentum equation. They are configured through a single file (typically sfincs.drn), referenced from ``sfincs.inp`` with the ``drnfile`` keyword. Dike breaches use the same file format, but are read from a separate file (see :ref:`dike breach <dkb>` below).
 
-**NOTE - The TOML format of this file is available from SFINCS v2026.02 Hautacam release onwards. The legacy fixed-column format is still accepted (see below).**
+**NOTE - The TOML format of this file is available from the SFINCS v2.5.0 Hautacam release onwards. The legacy fixed-column format is still accepted (see below).**
 
 .. code-block:: text
 
@@ -171,8 +171,8 @@ The four structure types are:
 
 - ``pump`` — drainage pump. Moves a prescribed discharge ``q`` from ``src_1`` to ``src_2``, limited by available water. Same as the original drainage pump (legacy ``type = 1``).
 - ``culvert_simple`` — lumped one-coefficient culvert. Bidirectional by default. Same as the original culvert (legacy ``type = 2``) and check valve (legacy ``type = 3``).
-- ``culvert`` — detailed culvert with a rectangular or circular barrel (``shape``), invert elevations and barrel friction, taking the minimum of inlet and outlet control. New from SFINCS v2026.02 Hautacam release onwards.
-- ``gate`` — bidirectional gate with a sill and an inertial culvert-style momentum update (Bates et al., 2010). Generalises the original water-level- and time-controlled gates (legacy ``type = 4`` and ``5``); rule-based control is available from SFINCS v2026.02 Hautacam release onwards.
+- ``culvert`` — detailed culvert with a rectangular or circular barrel (``shape``), invert elevations and barrel friction, taking the minimum of inlet and outlet control. New from the SFINCS v2.5.0 Hautacam release onwards.
+- ``gate`` — bidirectional gate with a sill and an inertial culvert-style momentum update (Bates et al., 2010). Generalises the original water-level- and time-controlled gates (legacy ``type = 4`` and ``5``); rule-based control is available from the SFINCS v2.5.0 Hautacam release onwards.
 
 All structures can be driven by optional rule expressions (see :ref:`open/close rules <drn_rules>` below) that open or close the structure based on water levels at user-chosen observation cells.
 
@@ -244,7 +244,7 @@ A drainage pump moves water from the intake cell ``src_1`` to the outfall cell `
      - Description
    * - **q**
      - real
-     - Nominal pump discharge in m³/s. Required. The dry-prevention scaling above is an internal safety and is not user-tunable.
+     - Nominal pump discharge in m³/s. Required. The dry-prevention scaling above is an internal safeguard and is not user-tunable.
 
 All common keys (``name``, ``type``, ``src_*``, ``obs_*``, ``direction``, ``opening_duration``, ``closing_duration``, ``rule``) are accepted as documented in the common-keys table above.
 
@@ -302,9 +302,9 @@ All common keys are accepted. Set ``direction = "positive"`` (or use ``type = "c
 Culvert (detailed)
 ^^^^^^^^^^^^^^^^^^
 
-**NOTE - Available from SFINCS v2026.02 Hautacam release onwards**
+**NOTE - Available from the SFINCS v2.5.0 Hautacam release onwards**
 
-**NOTE - Prototype status: Prototypes are used in pilots and internal projects, they are field-tested but still being iteratively improved. **
+**NOTE - Prototype status: Prototypes are used in pilots and internal projects; they are field-tested but still being iteratively improved.**
 
 The detailed culvert models a barrel with a rectangular (``width`` × ``height``) or circular (``diameter``) cross-section, selected with ``shape``. The controlling sill is the higher of the two inverts, :math:`z_\text{sill} = \max(\text{invert}_1, \text{invert}_2)`; upstream and downstream are assigned on the fly from the sign of :math:`\Delta h = z_{s,1} - z_{s,2}`, so the structure is bidirectional (restrict with ``direction`` if needed).
 
@@ -424,12 +424,12 @@ then :math:`Q = c_f \cdot q^{n+1} \cdot w \cdot \text{fraction\_open}`, where :m
      - Sill elevation :math:`z_\text{sill}` (m, same datum as ``zb``). Required.
    * - mannings_n
      - real
-     - Manning's roughness coefficient on the gate sill. Default: **0.024** (concrete-lined).
+     - Manning roughness coefficient on the gate sill. Default: **0.024** (concrete-lined).
    * - flow_coef
      - real
      - Lumped discharge coefficient :math:`c_f` from the formula above, accounting for additional losses not captured by the Manning friction term. Default: **1.0** (no extra loss).
 
-All common keys are accepted. The gate defaults ``opening_duration`` and ``closing_duration`` to **600 s** (matching legacy ``dtype = 4`` behaviour) rather than the 0 s default used by the other three types.
+All common keys are accepted. The gate defaults ``opening_duration`` and ``closing_duration`` to **600 s** (matching legacy ``type = 4`` behaviour) rather than the 0 s default used by the other three types.
 
 .. code-block:: toml
 
@@ -458,11 +458,11 @@ All common keys are accepted. The gate defaults ``opening_duration`` and ``closi
 Dike breach
 ^^^^^^^^^^^
 
-**NOTE - Available from SFINCS v2026.02 Hautacam release onwards**
+**NOTE - Available from the SFINCS v2.5.0 Hautacam release onwards**
 
-**NOTE - Prototype status: Prototypes are used in pilots and internal projects, they are field-tested but still being iteratively improved. **
+**NOTE - Prototype status: Prototypes are used in pilots and internal projects; they are field-tested but still being iteratively improved.**
 
-A dike breach has been implemented as source-sink structure type of element, both the location and timing of the breach are predefined. The development of the breach width (and therefore discharge) depend on the outside and inside waterlevels. The breach first deepens and then widens, following the two-phase breach model of Verheij & Van der Knaap (2003). Like the other structures, a dike breach moves water from ``src_1`` to ``src_2`` (or back) and does not change the model bathymetry. The dike itself must therefore be represented in the model, for example by the topography or a weir, which the breach then bypasses.
+A dike breach is implemented as a source-sink structure; both the location and the timing of the breach are predefined. The development of the breach width (and therefore the discharge) depends on the outside and inside water levels. The breach first deepens and then widens, following the two-phase breach model of Verheij & Van der Knaap (2003). Like the other structures, a dike breach moves water from ``src_1`` to ``src_2`` (or back) and does not change the model bathymetry. The dike itself must therefore be represented in the model, for example by the topography or a weir, which the breach then bypasses.
 
 Dike breaches are specified in a separate TOML file, referenced from ``sfincs.inp`` with the ``dkbfile`` keyword. The file uses the same ``[[src_structure]]`` blocks as the drainage structures file, with ``type = "dike_breach"``. A ``dkbfile`` can be used with or without a ``drnfile``:
 
@@ -525,7 +525,7 @@ with :math:`B` in m, :math:`dt` and :math:`T` (the time since the start of phase
      - real
      - Threshold :math:`r_\text{sub}` on :math:`h_\text{dn}/h_\text{up}` that switches between the two regimes. Default: **0.667**.
 
-All common keys are accepted. The breach width in time is written to ``sfincs_his.nc`` as ``breach_width``.
+All common keys are accepted. The breach width over time is written to ``sfincs_his.nc`` as ``breach_width``.
 
 .. code-block:: toml
 
@@ -553,16 +553,16 @@ All common keys are accepted. The breach width in time is written to ``sfincs_hi
 
 **Control rules**
 
-**NOTE - Available from SFINCS v2026.02 Hautacam release onwards**
+**NOTE - Available from the SFINCS v2.5.0 Hautacam release onwards**
 
-**NOTE - Prototype status: Prototypes are used in pilots and internal projects, they are field-tested but still being iteratively improved. **
+**NOTE - Prototype status: Prototypes are used in pilots and internal projects; they are field-tested but still being iteratively improved.**
 
 Any structure can carry an ordered list of control rules, written as ``[[src_structure.rule]]`` tables directly below its ``[[src_structure]]`` block. Each rule has two keys:
 
 - ``operation`` — one of ``"open"``, ``"close"`` or ``"hold"``
 - ``when`` — a boolean expression (see below)
 
-Every time step SFINCS evaluates the rules in the order they are written. The first rule whose ``when`` expression is true sets the target position of the structure: ``open`` sets it to fully open (``fraction_open = 1``), ``close`` to fully closed (``fraction_open = 0``), and ``hold`` keeps the current position. If no rule is true, the structure also holds its current position. Because the first match wins, put the rule that should take priority (for example a safety closure) first.
+Every time step, SFINCS evaluates the rules in the order they are written. The first rule whose ``when`` expression is true sets the target position of the structure: ``open`` sets it to fully open (``fraction_open = 1``), ``close`` to fully closed (``fraction_open = 0``), and ``hold`` keeps the current position. If no rule is true, the structure also holds its current position. Because the first match wins, put the rule that should take priority (for example a safety closure) first.
 
 The structure then moves towards its target: ``fraction_open`` increases by ``dt / opening_duration`` or decreases by ``dt / closing_duration`` per time step. If the target changes halfway through a transition, the structure simply turns around from its current position. Set ``opening_duration`` or ``closing_duration`` to ``0.0`` for an instantaneous transition. Leaving a gap between the open and close conditions (as in the pump example above) prevents the structure from rapidly toggling.
 
@@ -711,7 +711,7 @@ https://deltares.github.io/hydromt_sfincs/latest/_generated/hydromt_sfincs.compo
 
 **Legacy fixed-column drn format**
 
-The legacy ASCII fixed-column ``.drn`` format is still accepted for back-compatibility. Each non-blank, non-comment line describes one structure with the columns:
+The legacy ASCII fixed-column ``.drn`` format is still accepted for backward compatibility. Each non-blank, non-comment line describes one structure with the columns:
 
 .. code-block:: text
 

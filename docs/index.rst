@@ -4,12 +4,12 @@
    contain the root `toctree` directive.
 
 Welcome to SFINCS's documentation!
-======================================
+==================================
 
 **What is SFINCS?**
 
 SFINCS is a super-fast open-source flood model developed at Deltares. 
-It enables rapid simulation of storm surge, riverine (fluvial) flooding, rainfall-runoff (pluvial), and wave-driven flooding from national, regional to local scales. 
+It enables rapid simulation of storm surge, riverine (fluvial) flooding, rainfall-runoff (pluvial), and wave-driven flooding at scales from national and regional to local.
 Designed to run in minutes instead of days, SFINCS supports scenario testing, operational forecasting, and climate adaptation planning worldwide. 
 
 .. raw:: html
@@ -21,7 +21,7 @@ Designed to run in minutes instead of days, SFINCS supports scenario testing, op
 
 **Where is SFINCS applied?**
 
-SFINCS has been applied around the world in these countries, in various news items, international projects, papers and conference abstracts.
+SFINCS has been applied around the world in the countries shown below, as reported in news items, international projects, papers and conference abstracts.
 Click a country for links to model applications:
 
 .. To add a country to the map, edit docs/_static/sfincs_map/applications.json (ISO 3166 alpha-3 codes).
@@ -51,38 +51,38 @@ Click a country for links to model applications:
 
 When using SFINCS in your research or projects, please cite the relevant papers and the DOI of the release you used, and acknowledge Deltares, HydroMT-SFINCS, SFINCS and its open-source community.
 SFINCS is brought to you by the collaborative efforts of the Deltares team and the wider SFINCS and HydroMT-SFINCS open-source, open-access community.
-Developing excellent software takes significant time and effort, and funding, from Deltares and partners.
+Developing excellent software takes significant time, effort and funding from Deltares and its partners.
 
-We greatly appreciate any acknowledgment and support from the community when using SFINCS in your work.
-By doing research and projects together, involving us in papers and research proposals, getting help through SFINCS service contracts, following trainings, sharing bugfixes and improvements - we all benefit and contribute to the continued development and success of SFINCS.
+We greatly appreciate any acknowledgement and support from the community when using SFINCS in your work.
+By doing research and projects together, involving us in papers and research proposals, getting help through SFINCS service contracts, following training courses, sharing bug fixes and improvements – we all benefit and contribute to the continued development and success of SFINCS.
 We thank all contributors and users for their support and engagement with SFINCS, and we are very busy fulfilling our ambition:
 **Making the best, fit-for-purpose, fast open-source compound flood model – in the world!**
 
 **Open source & licensing:** 
 
-The SFINCS source code is released under the GNU GPL v3.0 license. You can: 
+The SFINCS source code is released under the GNU GPL v3.0 licence. You can:
 
-* Download pre-compiled executables (e.g. for Windows) under freeware license from the Deltares download portal: https://download.deltares.nl/sfincs 
+* Download pre-compiled executables (e.g. for Windows) under a freeware licence from the Deltares download portal: https://download.deltares.nl/sfincs 
 
 * Access the full source code on GitHub and compile for your platform (Linux, HPC, etc.): https://github.com/Deltares/SFINCS
 
 * Modify or extend the code, subject to GPL v3.0 terms. For more information on compiling, see the instructions in this manual under 'Getting started'. 
   
-**Support & Services from Deltares:** 
+**Support & services from Deltares:**
 
-While basic user help is provided free of charge, Deltares also offers structured Support Packages to help organizations get the most out of SFINCS. 
-These packages (e.g. Basic and Advanced) include guaranteed support hours, faster response time, consulting and configuration help, model setup, etc. 
-For more, see “Support Packages” or contact software@deltares.nl 
+While basic user help is provided free of charge, Deltares also offers structured Support Packages to help organisations get the most out of SFINCS.
+These packages (e.g. Basic and Advanced) include guaranteed support hours, faster response times, consulting and configuration help, model setup, etc.
+For more, see 'Support Packages' or contact software@deltares.nl.
 
 .. figure:: ./figures/SFINCS_banner_floodadapt_style.png
    :width: 800px
    :align: center
 
    
-**Scientific Foundation and model adoptation:** 
+**Scientific foundation and model adoption:**
 
 SFINCS has been widely validated and applied in numerous scientific studies and practical applications worldwide.
-The model has been adopted by both the scientific community, where the main SFINCS publications have reached 240+ citations and are listed below for reference.
+The model has been adopted by the scientific community: the main SFINCS publications, listed below for reference, have reached 240+ citations.
 SFINCS has also been adopted by practitioners for flood risk assessment, emergency planning, and climate adaptation strategies, with 2000+ downloads of the SFINCS executable and counting...
 
 Key publications:
@@ -91,15 +91,15 @@ Key publications:
 
 * Introduces subgrid enhancements: van Ormondt, M., Leijnse, T., de Goede, R., Nederhoff, K., and van Dongeren, A. (2025). Subgrid corrections for the linear inertial equations of a compound flood model – a case study using SFINCS 2.1.1 Dollerup release, Geosci. Model Dev., 18, 843–861, https://doi.org/10.5194/gmd-18-843-2025
 
-**Quick overview online manual:**
+**Quick overview of the online manual:**
 
-* For a background on SFINCS, application areas, performed international projects and publiscations, see "Introduction" in this manual.
+* For a background on SFINCS, application areas, international projects and publications, see "Introduction" in this manual.
 
 * For a background on recent developments and new features in SFINCS, see "Developments" in this manual.
 
-* For answers on pracatical steps to start using SFINCS, see "Getting started" in this manual.
+* For answers on practical steps to start using SFINCS, see "Getting started" in this manual.
 
-* The main user manual section continues with guidance on model setup, input parameters, output formats, and advanced features such as compiling and customizing SFINCS. 
+* The main user manual section continues with guidance on model setup, input parameters, output formats, and advanced features such as compiling and customising SFINCS. 
 
 **More info and collaborating:**
 
@@ -111,12 +111,12 @@ Key publications:
 
 **Contact:** 
 
-Mail sfincs@deltares.nl for questions that are not answered yet by this documentation.
+Mail sfincs@deltares.nl for questions that are not yet answered by this documentation.
    
 Acknowledgements
 ================
 
-SFINCS is developed at Deltares and initiated by Maarten van Ormondt.
+SFINCS is developed at Deltares and was initiated by Maarten van Ormondt.
 This documentation is developed and maintained by Tim Leijnse and Roel de Goede.
 The SFINCS team also includes Koen van Asselt, Tycho Bovenschen, Ap van Dongeren, and Kees Nederhoff.
 
