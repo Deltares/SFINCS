@@ -807,7 +807,7 @@ This restart file can then be specified as 'rstfile' in a subsequent SFINCS run,
 This currently entails 'type 1', meaning both the water level, fluxes and mean velocities (1: zs, qx, qy, umean and vmean).
 
 The restart file can also be written in netCDF format, with 'restart_file_format = net' (default 'bin', the binary file).
-The netCDF file is named sfincs_restart.yyyymmddHHMMSS.nc and holds the full state of the model, so that a run started from it continues exactly as the run that wrote it:
+The netCDF file is named sfincs_restart.yyyymmdd.HHMMSS.nc and holds the full state of the model, so that a run started from it continues exactly as the run that wrote it:
 
 * cell values (dimension mesh2d_nFaces, the cells of the quadtree or index file, as in other netCDF input files): water level zs (double precision), the water volume z_volume (subgrid), the remaining storage volume storage_volume (volfile), the arrays of the wiggle suppression and the state of the infiltration (infiltration rate qinfmap; cnb: scs_Se, scs_P1, scs_F1, scs_S1, scs_rain and rain_T1; gai: GA_sigma, GA_F and rain_T1; hor: rain_T1);
 * values on the uv points (dimension nuv): flux q, velocity uv, wet flag kfuv and, at the boundary uv points, the mean velocity uvmean;
@@ -837,7 +837,7 @@ A state that the simulation uses but the file does not hold starts from its defa
 
 	or for a netCDF restart file:
 
-	rstfile 	= ./simulation_01/sfincs_restart.20100102000000.nc
+	rstfile 	= ./simulation_01/sfincs_restart.20100102.000000.nc
 
 **Python example using HydroMT-SFINCS**
 

@@ -45,7 +45,7 @@ module sfincs_initial_conditions
    !     Called from: write_restart_file (sfincs_initial_conditions)
    !
    !   write_netcdf_restart_file(t, t_model)
-   !     Write a netCDF restart file sfincs_restart.yyyymmddHHMMSS.nc for time t.
+   !     Write a netCDF restart file sfincs_restart.yyyymmdd.HHMMSS.nc for time t.
    !     Called from: write_restart_file (sfincs_initial_conditions)
    !
    ! ------------ Copyright notice SFINCS ------------
@@ -884,7 +884,7 @@ contains
    !
    subroutine write_netcdf_restart_file(t, t_model)
       !
-      ! Write a netCDF restart file sfincs_restart.yyyymmddHHMMSS.nc for time t. Cell variables
+      ! Write a netCDF restart file sfincs_restart.yyyymmdd.HHMMSS.nc for time t. Cell variables
       ! are stored for all cells of the grid (dimension mesh2d_nFaces, as the quadtree input
       ! files; inactive cells hold the fill value). Fluxes and velocities are stored on the uv
       ! points (dimension nuv). Only the states that the run has are written.
@@ -915,11 +915,11 @@ contains
       !
       real*4, dimension(:), allocatable :: uv_values
       !
-      ! File name sfincs_restart.yyyymmddHHMMSS.nc (time_to_string gives yyyymmdd.HHMMSS)
+      ! File name sfincs_restart.yyyymmdd.HHMMSS.nc
       !
       tt      = 1.0*int(t)
       tstring = time_to_string(tt, trefstr)
-      write(file_name,'(a,a,a,a)')'sfincs_restart.', tstring(1:8), tstring(10:15), '.nc'
+      write(file_name,'(a,a,a)')'sfincs_restart.', tstring, '.nc'
       !
       if (use_quadtree) then
          grid_type = 'quadtree'
