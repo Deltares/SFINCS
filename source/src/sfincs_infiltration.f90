@@ -12,6 +12,11 @@ module sfincs_infiltration
    !     Select the infiltration method and call its initialization routine.
    !     Called from: sfincs_initialize (sfincs_lib)
    !
+   !   infiltration_method()
+   !     Infiltration method of the run, before initialize_infiltration has set inftype.
+   !     Called from: read_binary_restart_file (sfincs_initial_conditions),
+   !       read_netcdf_restart_file (sfincs_initial_conditions)
+   !
    !   update_infiltration_map(dt)
    !     Update the infiltration rate in each cell for the active method.
    !     Called from: update_continuity (sfincs_continuity)
@@ -372,8 +377,46 @@ contains
    endif
    !
    end subroutine
-   
-   
+
+
+   function infiltration_method() result(method)
+      !
+      ! Infiltration method of this run, selected in the same order as in
+      ! initialize_infiltration: inftype when inffile is given, otherwise from the legacy input
+      ! files. Returns 'non' without infiltration. The restart file readers need the method
+      ! before initialize_infiltration has set inftype.
+      !
+      ! Called from: read_binary_restart_file, read_netcdf_restart_file (sfincs_initial_conditions)
+      !
+      use sfincs_data
+      !
+      implicit none
+      !
+      character(len=3) :: method
+      !
+      method = 'non'
+      !
+      if (.not. precip) return
+      !
+      if (inffile /= 'none') then
+         method = inftype
+      elseif (qinf > 0.0) then
+         method = 'con'
+      elseif (qinffile /= 'none') then
+         method = 'c2d'
+      elseif (scsfile /= 'none') then
+         method = 'cna'
+      elseif (sefffile /= 'none') then
+         method = 'cnb'
+      elseif (psifile /= 'none') then
+         method = 'gai'
+      elseif (f0file /= 'none') then
+         method = 'hor'
+      endif
+      !
+   end function infiltration_method
+
+
    subroutine update_infiltration_map(dt)
    !
    ! Update infiltration rates in each grid cell

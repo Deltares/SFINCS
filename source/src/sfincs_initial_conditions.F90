@@ -94,6 +94,7 @@ module sfincs_initial_conditions
    real*4, dimension(:),   allocatable :: restart_zs0
    real*4, dimension(:),   allocatable :: restart_zsderv
    real*4, dimension(:),   allocatable :: restart_z_wetfrac
+   real*4, dimension(:),   allocatable :: restart_zsm
    !
    ! Time of a netCDF restart file (output time), the model time of the time step at which it was
    ! written (the first time step at or after the output time) and the time step of that moment
@@ -105,12 +106,16 @@ module sfincs_initial_conditions
    !
    ! Fill value of inactive cells in the netCDF restart file
    !
-   real*8, parameter :: restart_fill_value_real8 = -99999.0d0
-   real*4, parameter :: restart_fill_value       = -99999.0
+   real*8,    parameter :: restart_fill_value_real8 = -99999.0d0
+   real*4,    parameter :: restart_fill_value       = -99999.0
+   integer*4, parameter :: restart_fill_value_int4  = -99999
    !
    private :: restart_dimension_length, restart_variable_exists, use_restart_variable
    private :: read_restart_cell_real4, read_restart_cell_real8, read_restart_uv_real4, read_restart_uv_int1
    private :: write_restart_cell_real4, write_restart_cell_real8, write_restart_uv_real4, write_restart_uv_int1
+   private :: write_restart_cell_int4, write_restart_uv_int4, cell_int4_on_grid
+   private :: check_restart_grid, same_real4_attribute, same_int4_attribute
+   private :: same_cell_int4_variable, same_uv_int4_variable
    !
 contains
    !
@@ -311,7 +316,8 @@ contains
       ! Set the states read from a netCDF restart file that initialize_hydro gives default
       ! values after set_initial_conditions: velocities (initialize_hydro sets uv to zero),
       ! subgrid volumes (compute_initial_subgrid_volumes derives them from zs), storage volumes
-      ! (reduced by the initial volume there) and the arrays of the wiggle suppression.
+      ! (reduced by the initial volume there), the arrays of the wiggle suppression and the
+      ! filtered water level zsm of the wave maker and SnapWave (set to zs there).
       ! Must be called after these defaults are set.
       !
       ! Called from: initialize_hydro (sfincs_domain)
@@ -371,6 +377,13 @@ contains
          !
       endif
       !
+      if (allocated(restart_zsm)) then
+         !
+         zsm = restart_zsm
+         deallocate(restart_zsm)
+         !
+      endif
+      !
    end subroutine apply_restart_states
    !
    !
@@ -421,10 +434,17 @@ contains
       !
       ! Called from: set_initial_conditions (sfincs_initial_conditions)
       !
+      use sfincs_infiltration, only: infiltration_method
+      !
       implicit none
       !
-      integer    :: rsttype
-      real*4     :: rdummy
+      integer          :: rsttype
+      real*4           :: rdummy
+      character(len=3) :: infiltration_type
+      !
+      ! Infiltration method of this run (inftype is not set yet for the legacy input files)
+      !
+      infiltration_type = infiltration_method()
       !
       open(unit = 500, file = trim(rstfile), form = 'unformatted', access = 'stream')
       !
@@ -509,9 +529,9 @@ contains
          !
          ! States of another infiltration method than the one of this run are not used
          !
-         if (rsttype == 4 .and. inftype /= 'cnb') deallocate(scs_Se)
-         if (rsttype == 5 .and. inftype /= 'gai') deallocate(GA_sigma, GA_F)
-         if (rsttype == 6 .and. inftype /= 'hor') deallocate(rain_T1)
+         if (rsttype == 4 .and. infiltration_type /= 'cnb') deallocate(scs_Se)
+         if (rsttype == 5 .and. infiltration_type /= 'gai') deallocate(GA_sigma, GA_F)
+         if (rsttype == 6 .and. infiltration_type /= 'hor') deallocate(rain_T1)
          !
          ! remap zs from real*4 to real*8
          inizs = inizs4
@@ -534,20 +554,22 @@ contains
       !
       ! Called from: set_initial_conditions (sfincs_initial_conditions)
       !
-      use sfincs_ncinput, only: handle_err
-      use quadtree,       only: quadtree_nr_points
+      use sfincs_ncinput,      only: handle_err
+      use quadtree,            only: quadtree_nr_points
+      use sfincs_infiltration, only: infiltration_method
       !
       implicit none
       !
-      integer :: ncid
-      integer :: status
-      integer :: nr_cells
-      integer :: nr_uv_points
-      integer :: nr_active_cells
-      integer :: ikcuv2
+      integer          :: ncid
+      integer          :: ikcuv2
+      character(len=3) :: infiltration_type
       !
       real*4, dimension(:), allocatable :: uv_values
       real*4, dimension(:), allocatable :: cell_values
+      !
+      ! Infiltration method of this run (inftype is not set yet for the legacy input files)
+      !
+      infiltration_type = infiltration_method()
       !
       write(logstr,'(a)')'Info    : restart file is netCDF'
       call write_log(logstr, 0)
@@ -556,24 +578,7 @@ contains
       !
       ! The file must be written for the same grid and mask
       !
-      nr_cells     = restart_dimension_length(ncid, 'mesh2d_nFaces')
-      nr_uv_points = restart_dimension_length(ncid, 'nuv')
-      !
-      status = nf90_get_att(ncid, nf90_global, 'nr_active_cells', nr_active_cells)
-      !
-      if (status /= nf90_noerr) then
-         !
-         nr_active_cells = -1
-         !
-      endif
-      !
-      if (nr_cells /= quadtree_nr_points .or. nr_active_cells /= np .or. nr_uv_points /= npuv) then
-         !
-         write(logstr,'(a,i0,a,i0,a,i0,a,i0,a,i0,a,i0,a)')'Error    : restart file has ', nr_cells, ' cells, ', nr_active_cells, &
-            ' active cells and ', nr_uv_points, ' uv points, but the model has ', quadtree_nr_points, ', ', np, ' and ', npuv, ' !'
-         call stop_sfincs(trim(logstr), 1)
-         !
-      endif
+      call check_restart_grid(ncid)
       !
       ! Water level (required)
       !
@@ -661,37 +666,46 @@ contains
          !
       endif
       !
+      ! Filtered water level of the wave maker and SnapWave
+      !
+      if (use_restart_variable(ncid, 'zsm', wavemaker .or. snapwave)) then
+         !
+         allocate(restart_zsm(np))
+         call read_restart_cell_real4(ncid, 'zsm', restart_zsm)
+         !
+      endif
+      !
       ! Infiltration states
       !
-      if (use_restart_variable(ncid, 'scs_Se', inftype == 'cnb')) then
+      if (use_restart_variable(ncid, 'scs_Se', infiltration_type == 'cnb')) then
          !
          if (.not. allocated(scs_Se)) allocate(scs_Se(np))
          call read_restart_cell_real4(ncid, 'scs_Se', scs_Se)
          !
       endif
       !
-      if (use_restart_variable(ncid, 'scs_P1', inftype == 'cnb')) then
+      if (use_restart_variable(ncid, 'scs_P1', infiltration_type == 'cnb')) then
          !
          if (.not. allocated(scs_P1)) allocate(scs_P1(np))
          call read_restart_cell_real4(ncid, 'scs_P1', scs_P1)
          !
       endif
       !
-      if (use_restart_variable(ncid, 'scs_F1', inftype == 'cnb')) then
+      if (use_restart_variable(ncid, 'scs_F1', infiltration_type == 'cnb')) then
          !
          if (.not. allocated(scs_F1)) allocate(scs_F1(np))
          call read_restart_cell_real4(ncid, 'scs_F1', scs_F1)
          !
       endif
       !
-      if (use_restart_variable(ncid, 'scs_S1', inftype == 'cnb')) then
+      if (use_restart_variable(ncid, 'scs_S1', infiltration_type == 'cnb')) then
          !
          if (.not. allocated(scs_S1)) allocate(scs_S1(np))
          call read_restart_cell_real4(ncid, 'scs_S1', scs_S1)
          !
       endif
       !
-      if (use_restart_variable(ncid, 'scs_rain', inftype == 'cnb')) then
+      if (use_restart_variable(ncid, 'scs_rain', infiltration_type == 'cnb')) then
          !
          ! Stored as float in the file (0 or 1)
          !
@@ -703,14 +717,14 @@ contains
          !
       endif
       !
-      if (use_restart_variable(ncid, 'GA_sigma', inftype == 'gai')) then
+      if (use_restart_variable(ncid, 'GA_sigma', infiltration_type == 'gai')) then
          !
          if (.not. allocated(GA_sigma)) allocate(GA_sigma(np))
          call read_restart_cell_real4(ncid, 'GA_sigma', GA_sigma)
          !
       endif
       !
-      if (use_restart_variable(ncid, 'GA_F', inftype == 'gai')) then
+      if (use_restart_variable(ncid, 'GA_F', infiltration_type == 'gai')) then
          !
          if (.not. allocated(GA_F)) allocate(GA_F(np))
          call read_restart_cell_real4(ncid, 'GA_F', GA_F)
@@ -719,14 +733,14 @@ contains
       !
       ! Infiltration rate of the last time step (Green-Ampt keeps it when the rain stops)
       !
-      if (use_restart_variable(ncid, 'qinfmap', inftype == 'cnb' .or. inftype == 'gai' .or. inftype == 'hor')) then
+      if (use_restart_variable(ncid, 'qinfmap', infiltration_type == 'cnb' .or. infiltration_type == 'gai' .or. infiltration_type == 'hor')) then
          !
          if (.not. allocated(qinfmap)) allocate(qinfmap(np))
          call read_restart_cell_real4(ncid, 'qinfmap', qinfmap)
          !
       endif
       !
-      if (use_restart_variable(ncid, 'rain_T1', inftype == 'cnb' .or. inftype == 'gai' .or. inftype == 'hor')) then
+      if (use_restart_variable(ncid, 'rain_T1', infiltration_type == 'cnb' .or. infiltration_type == 'gai' .or. infiltration_type == 'hor')) then
          !
          if (.not. allocated(rain_T1)) allocate(rain_T1(np))
          call read_restart_cell_real4(ncid, 'rain_T1', rain_T1)
@@ -913,7 +927,8 @@ contains
       integer       :: uv_dimid
       integer       :: ikcuv2
       !
-      real*4, dimension(:), allocatable :: uv_values
+      real*4,    dimension(:), allocatable :: uv_values
+      integer*4, dimension(:), allocatable :: uv_cells
       !
       ! File name sfincs_restart.yyyymmdd.HHMMSS.nc
       !
@@ -944,8 +959,30 @@ contains
       NF90(nf90_put_att(ncid, nf90_global, 'nr_uv_points',      npuv))
       NF90(nf90_put_att(ncid, nf90_global, 'subgrid',           merge(1, 0, subgrid)))
       NF90(nf90_put_att(ncid, nf90_global, 'infiltration_type', trim(inftype)))
+      NF90(nf90_put_att(ncid, nf90_global, 'x0',                x0))
+      NF90(nf90_put_att(ncid, nf90_global, 'y0',                y0))
+      NF90(nf90_put_att(ncid, nf90_global, 'dx',                dx))
+      NF90(nf90_put_att(ncid, nf90_global, 'dy',                dy))
+      NF90(nf90_put_att(ncid, nf90_global, 'rotation',          rotation))
+      NF90(nf90_put_att(ncid, nf90_global, 'nmax',              nmax))
+      NF90(nf90_put_att(ncid, nf90_global, 'mmax',              mmax))
       !
       NF90(nf90_enddef(ncid))
+      !
+      ! Grid identity: grid indices and refinement level of the active cells (fill value in the
+      ! inactive cells) and the two cells of each uv point, as (1-based) cell numbers of the file
+      !
+      call write_restart_cell_int4(ncid, cell_dimid, 'cell_n',     'row index of the cell',        z_index_z_n)
+      call write_restart_cell_int4(ncid, cell_dimid, 'cell_m',     'column index of the cell',     z_index_z_m)
+      call write_restart_cell_int4(ncid, cell_dimid, 'cell_level', 'refinement level of the cell', int(z_flags_iref, 4))
+      !
+      allocate(uv_cells(npuv))
+      !
+      uv_cells = index_quadtree_in_sfincs(uv_index_z_nm(1:npuv))
+      call write_restart_uv_int4(ncid, uv_dimid, 'uv_cell_1', 'first cell of the uv point (nm)', uv_cells)
+      !
+      uv_cells = index_quadtree_in_sfincs(uv_index_z_nmu(1:npuv))
+      call write_restart_uv_int4(ncid, uv_dimid, 'uv_cell_2', 'second cell of the uv point (nmu)', uv_cells)
       !
       ! Water level, fluxes and velocities
       !
@@ -992,6 +1029,14 @@ contains
          call write_restart_cell_real4(ncid, cell_dimid, 'zs0',       'm', 'water level of the previous time step', zs0)
          call write_restart_cell_real4(ncid, cell_dimid, 'zsderv',    'm', 'second time difference of the water level', zsderv)
          call write_restart_cell_real4(ncid, cell_dimid, 'z_wetfrac', '1', 'wet fraction of the cell', z_wetfrac)
+         !
+      endif
+      !
+      ! Filtered water level of the wave maker and SnapWave
+      !
+      if (wavemaker .or. snapwave) then
+         !
+         call write_restart_cell_real4(ncid, cell_dimid, 'zsm', 'm', 'filtered water level', zsm)
          !
       endif
       !
@@ -1386,5 +1431,335 @@ contains
       NF90(nf90_put_var(ncid, varid, values))
       !
    end subroutine write_restart_uv_int1
+   !
+   !
+   subroutine write_restart_cell_int4(ncid, dimid, varname, long_name, values)
+      !
+      ! Write an integer cell variable to a netCDF restart file, for all cells of the grid (fill
+      ! value in inactive cells).
+      !
+      ! Called from: write_netcdf_restart_file (sfincs_initial_conditions)
+      !
+      use sfincs_ncinput, only: handle_err
+      use quadtree,       only: quadtree_nr_points
+      !
+      implicit none
+      !
+      integer,          intent(in) :: ncid
+      integer,          intent(in) :: dimid
+      character(len=*), intent(in) :: varname
+      character(len=*), intent(in) :: long_name
+      integer*4,        intent(in) :: values(np)
+      !
+      integer :: varid
+      !
+      integer*4, dimension(:), allocatable :: values_full
+      !
+      call cell_int4_on_grid(values, values_full)
+      !
+      NF90(nf90_redef(ncid))
+      NF90(nf90_def_var(ncid, varname, NF90_INT, (/dimid/), varid))
+      NF90(nf90_def_var_deflate(ncid, varid, 1, 1, nc_deflate_level))
+      NF90(nf90_put_att(ncid, varid, '_FillValue', restart_fill_value_int4))
+      NF90(nf90_put_att(ncid, varid, 'long_name',  long_name))
+      NF90(nf90_enddef(ncid))
+      !
+      NF90(nf90_put_var(ncid, varid, values_full))
+      !
+   end subroutine write_restart_cell_int4
+   !
+   !
+   subroutine write_restart_uv_int4(ncid, dimid, varname, long_name, values)
+      !
+      ! Write an integer uv point variable to a netCDF restart file.
+      !
+      ! Called from: write_netcdf_restart_file (sfincs_initial_conditions)
+      !
+      use sfincs_ncinput, only: handle_err
+      !
+      implicit none
+      !
+      integer,          intent(in) :: ncid
+      integer,          intent(in) :: dimid
+      character(len=*), intent(in) :: varname
+      character(len=*), intent(in) :: long_name
+      integer*4,        intent(in) :: values(npuv)
+      !
+      integer :: varid
+      !
+      NF90(nf90_redef(ncid))
+      NF90(nf90_def_var(ncid, varname, NF90_INT, (/dimid/), varid))
+      NF90(nf90_def_var_deflate(ncid, varid, 1, 1, nc_deflate_level))
+      NF90(nf90_put_att(ncid, varid, 'long_name', long_name))
+      NF90(nf90_enddef(ncid))
+      !
+      NF90(nf90_put_var(ncid, varid, values))
+      !
+   end subroutine write_restart_uv_int4
+   !
+   !
+   subroutine cell_int4_on_grid(values, values_full)
+      !
+      ! Integer cell values of the active cells on all cells of the grid, with the fill value in
+      ! the inactive cells.
+      !
+      ! Called from: write_restart_cell_int4, check_restart_grid (sfincs_initial_conditions)
+      !
+      use quadtree, only: quadtree_nr_points
+      !
+      implicit none
+      !
+      integer*4,                            intent(in)  :: values(np)
+      integer*4, dimension(:), allocatable, intent(out) :: values_full
+      !
+      integer :: nm
+      !
+      allocate(values_full(quadtree_nr_points))
+      !
+      values_full = restart_fill_value_int4
+      !
+      do nm = 1, np
+         !
+         values_full(index_quadtree_in_sfincs(nm)) = values(nm)
+         !
+      enddo
+      !
+   end subroutine cell_int4_on_grid
+   !
+   !
+   subroutine check_restart_grid(ncid)
+      !
+      ! Stop when a netCDF restart file was written for another grid or mask than the one of the
+      ! model: the numbers of cells, active cells and uv points, the origin, spacing, rotation
+      ! and size of the grid, the grid indices and refinement levels of the active cells (which
+      ! also fix the mask) and the two cells of each uv point must all be the same.
+      !
+      ! Called from: read_netcdf_restart_file (sfincs_initial_conditions)
+      !
+      use sfincs_ncinput, only: handle_err
+      use quadtree,       only: quadtree_nr_points
+      !
+      implicit none
+      !
+      integer, intent(in) :: ncid
+      !
+      integer :: nr_cells
+      integer :: nr_uv_points
+      integer :: nr_active_cells
+      integer :: status
+      logical :: identical
+      !
+      integer*4, dimension(:), allocatable :: uv_cells
+      !
+      ! Numbers of cells, active cells and uv points
+      !
+      nr_cells     = restart_dimension_length(ncid, 'mesh2d_nFaces')
+      nr_uv_points = restart_dimension_length(ncid, 'nuv')
+      !
+      status = nf90_get_att(ncid, nf90_global, 'nr_active_cells', nr_active_cells)
+      !
+      if (status /= nf90_noerr) then
+         !
+         nr_active_cells = -1
+         !
+      endif
+      !
+      if (nr_cells /= quadtree_nr_points .or. nr_active_cells /= np .or. nr_uv_points /= npuv) then
+         !
+         write(logstr,'(a,i0,a,i0,a,i0,a,i0,a,i0,a,i0,a)')'Error    : restart file has ', nr_cells, ' cells, ', nr_active_cells, &
+            ' active cells and ', nr_uv_points, ' uv points, but the model has ', quadtree_nr_points, ', ', np, ' and ', npuv, ' !'
+         call stop_sfincs(trim(logstr), 1)
+         !
+      endif
+      !
+      ! Grid geometry
+      !
+      identical = same_real4_attribute(ncid, 'x0', x0) .and. same_real4_attribute(ncid, 'y0', y0) .and. &
+                  same_real4_attribute(ncid, 'dx', dx) .and. same_real4_attribute(ncid, 'dy', dy) .and. &
+                  same_real4_attribute(ncid, 'rotation', rotation) .and. &
+                  same_int4_attribute(ncid, 'nmax', nmax) .and. same_int4_attribute(ncid, 'mmax', mmax)
+      !
+      if (.not. identical) then
+         !
+         call stop_sfincs('Error    : restart file was written for a grid with another origin, spacing, rotation or size !', 1)
+         !
+      endif
+      !
+      ! Grid indices and refinement levels of the active cells
+      !
+      identical = same_cell_int4_variable(ncid, 'cell_n', z_index_z_n) .and. &
+                  same_cell_int4_variable(ncid, 'cell_m', z_index_z_m) .and. &
+                  same_cell_int4_variable(ncid, 'cell_level', int(z_flags_iref, 4))
+      !
+      if (.not. identical) then
+         !
+         call stop_sfincs('Error    : restart file was written for another grid or mask (active cells differ) !', 1)
+         !
+      endif
+      !
+      ! Cells of the uv points
+      !
+      allocate(uv_cells(npuv))
+      !
+      uv_cells  = index_quadtree_in_sfincs(uv_index_z_nm(1:npuv))
+      identical = same_uv_int4_variable(ncid, 'uv_cell_1', uv_cells)
+      !
+      uv_cells  = index_quadtree_in_sfincs(uv_index_z_nmu(1:npuv))
+      identical = identical .and. same_uv_int4_variable(ncid, 'uv_cell_2', uv_cells)
+      !
+      if (.not. identical) then
+         !
+         call stop_sfincs('Error    : restart file was written for another grid or mask (uv points differ) !', 1)
+         !
+      endif
+      !
+   end subroutine check_restart_grid
+   !
+   !
+   function same_real4_attribute(ncid, attribute_name, model_value) result(same)
+      !
+      ! Whether a real global attribute of a netCDF restart file equals the value of the model.
+      ! A missing attribute gives a warning and counts as equal.
+      !
+      ! Called from: check_restart_grid (sfincs_initial_conditions)
+      !
+      implicit none
+      !
+      integer,          intent(in) :: ncid
+      character(len=*), intent(in) :: attribute_name
+      real*4,           intent(in) :: model_value
+      logical                      :: same
+      !
+      real*4 :: file_value
+      !
+      if (nf90_get_att(ncid, nf90_global, attribute_name, file_value) == nf90_noerr) then
+         !
+         same = file_value == model_value
+         !
+      else
+         !
+         write(logstr,'(a,a,a)')'Warning : restart file does not contain the grid attribute ', attribute_name, ', it is not checked'
+         call write_log(logstr, 1)
+         !
+         same = .true.
+         !
+      endif
+      !
+   end function same_real4_attribute
+   !
+   !
+   function same_int4_attribute(ncid, attribute_name, model_value) result(same)
+      !
+      ! Whether an integer global attribute of a netCDF restart file equals the value of the
+      ! model. A missing attribute gives a warning and counts as equal.
+      !
+      ! Called from: check_restart_grid (sfincs_initial_conditions)
+      !
+      implicit none
+      !
+      integer,          intent(in) :: ncid
+      character(len=*), intent(in) :: attribute_name
+      integer,          intent(in) :: model_value
+      logical                      :: same
+      !
+      integer :: file_value
+      !
+      if (nf90_get_att(ncid, nf90_global, attribute_name, file_value) == nf90_noerr) then
+         !
+         same = file_value == model_value
+         !
+      else
+         !
+         write(logstr,'(a,a,a)')'Warning : restart file does not contain the grid attribute ', attribute_name, ', it is not checked'
+         call write_log(logstr, 1)
+         !
+         same = .true.
+         !
+      endif
+      !
+   end function same_int4_attribute
+   !
+   !
+   function same_cell_int4_variable(ncid, varname, model_values) result(same)
+      !
+      ! Whether an integer cell variable of a netCDF restart file (all cells of the grid) equals
+      ! the values of the active cells of the model, with the fill value in the inactive cells.
+      ! A missing variable gives a warning and counts as equal.
+      !
+      ! Called from: check_restart_grid (sfincs_initial_conditions)
+      !
+      use sfincs_ncinput, only: handle_err
+      use quadtree,       only: quadtree_nr_points
+      !
+      implicit none
+      !
+      integer,          intent(in) :: ncid
+      character(len=*), intent(in) :: varname
+      integer*4,        intent(in) :: model_values(np)
+      logical                      :: same
+      !
+      integer :: varid
+      !
+      integer*4, dimension(:), allocatable :: file_values
+      integer*4, dimension(:), allocatable :: model_values_full
+      !
+      if (nf90_inq_varid(ncid, varname, varid) == nf90_noerr) then
+         !
+         allocate(file_values(quadtree_nr_points))
+         NF90(nf90_get_var(ncid, varid, file_values))
+         !
+         call cell_int4_on_grid(model_values, model_values_full)
+         !
+         same = all(file_values == model_values_full)
+         !
+      else
+         !
+         write(logstr,'(a,a,a)')'Warning : restart file does not contain the grid variable ', varname, ', it is not checked'
+         call write_log(logstr, 1)
+         !
+         same = .true.
+         !
+      endif
+      !
+   end function same_cell_int4_variable
+   !
+   !
+   function same_uv_int4_variable(ncid, varname, model_values) result(same)
+      !
+      ! Whether an integer uv point variable of a netCDF restart file equals the values of the
+      ! model. A missing variable gives a warning and counts as equal.
+      !
+      ! Called from: check_restart_grid (sfincs_initial_conditions)
+      !
+      use sfincs_ncinput, only: handle_err
+      !
+      implicit none
+      !
+      integer,          intent(in) :: ncid
+      character(len=*), intent(in) :: varname
+      integer*4,        intent(in) :: model_values(npuv)
+      logical                      :: same
+      !
+      integer :: varid
+      !
+      integer*4, dimension(:), allocatable :: file_values
+      !
+      if (nf90_inq_varid(ncid, varname, varid) == nf90_noerr) then
+         !
+         allocate(file_values(npuv))
+         NF90(nf90_get_var(ncid, varid, file_values))
+         !
+         same = all(file_values == model_values)
+         !
+      else
+         !
+         write(logstr,'(a,a,a)')'Warning : restart file does not contain the grid variable ', varname, ', it is not checked'
+         call write_log(logstr, 1)
+         !
+         same = .true.
+         !
+      endif
+      !
+   end function same_uv_int4_variable
    !
 end module sfincs_initial_conditions

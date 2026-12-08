@@ -74,6 +74,7 @@ libsfincs_la_SOURCES = \
 	snapwave/snapwave_RFtable.f90 \
 	snapwave/snapwave_vegetation.f90 \
 	snapwave/snapwave_solver.f90 \
+	sfincs_infiltration.f90 \
 	sfincs_initial_conditions.F90 \
 	sfincs_boundaries.f90 \
 	sfincs_crosssections.f90 \
@@ -85,7 +86,6 @@ libsfincs_la_SOURCES = \
 	sfincs_urban_drainage.f90 \
 	sfincs_subgrid.F90 \
 	sfincs_timestep_analysis.f90 \
-	sfincs_infiltration.f90 \
 	sfincs_continuity.f90 \
 	sfincs_domain.f90 \
 	sfincs_structures.f90 \

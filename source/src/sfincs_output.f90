@@ -273,6 +273,10 @@ module sfincs_output
                !$acc update host(zs0, zsderv, z_wetfrac)
             endif
             !
+            if (wavemaker .or. snapwave) then
+               !$acc update host(zsm)
+            endif
+            !
             if (inftype == 'cnb') then
                !$acc update host(scs_P1, scs_F1, scs_S1, scs_rain, rain_T1, qinfmap)
             elseif (inftype == 'gai') then

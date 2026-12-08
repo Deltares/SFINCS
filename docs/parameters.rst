@@ -478,7 +478,7 @@ Parameters for model output
 	  :description:		Restart file output interval, turned of by default.
 	  :units:		s
 	  :default:		0	  	  
-	restart_file_format
+	restart_file_format - added from SFINCS v2.5.1 onwards
 	  :description:		Format of the restart files that SFINCS writes: binary (sfincs.yyyymmdd.HHMMSS.rst) or netCDF (sfincs_restart.yyyymmdd.HHMMSS.nc, full model state). Only the first three characters count, so 'binary' and 'netcdf' work as well.
 	  :units:		-
 	  :default:		bin
