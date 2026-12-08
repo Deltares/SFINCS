@@ -807,15 +807,19 @@ This restart file can then be specified as 'rstfile' in a subsequent SFINCS run,
 This currently entails 'type 1', meaning both the water level, fluxes and mean velocities (1: zs, qx, qy, umean and vmean).
 
 The restart file can also be written in netCDF format, with 'restart_file_format = net' (default 'bin', the binary file).
-The netCDF file is named sfincs_restart.yyyymmdd.HHMMSS.nc and holds the full state of the model, so that a run started from it continues exactly as the run that wrote it:
+The netCDF file is named sfincs_restart.yyyymmdd.HHMMSS.nc and holds the state of the model, so that a run started from it continues exactly as the run that wrote it (see the exceptions below):
 
-* cell values (dimension mesh2d_nFaces, the cells of the quadtree or index file, as in other netCDF input files): water level zs (double precision), the water volume z_volume (subgrid), the remaining storage volume storage_volume (volfile), the arrays of the wiggle suppression, the filtered water level zsm (wave maker and SnapWave) and the state of the infiltration (infiltration rate qinfmap; cnb: scs_Se, scs_P1, scs_F1, scs_S1, scs_rain and rain_T1; gai: GA_sigma, GA_F and rain_T1; hor: rain_T1);
+* cell values (dimension mesh2d_nFaces, the cells of the quadtree or index file, as in other netCDF input files): water level zs (double precision), the water volume z_volume (subgrid), the remaining storage volume storage_volume (volfile), the arrays of the wiggle suppression, the filtered water level zsm (wave maker and SnapWave), the cumulative rainfall and infiltration cumprcp and cuminf (with rainfall; the state of cna) and the state of the infiltration (infiltration rate qinfmap; cnb: scs_Se, scs_P1, scs_F1, scs_S1, scs_rain and rain_T1; gai: GA_sigma, GA_F and rain_T1; hor: rain_T1; bkt: bucket_volume);
 * values on the uv points (dimension nuv): flux q, velocity uv, wet flag kfuv and, at the boundary uv points, the mean velocity uvmean;
-* the time of the file and the model time and time step at which it was written (global attributes);
+* the cumulative injection of each urban drainage zone (urb_zone_cumulative_injection, dimension nr_urban_drainage_zones);
+* the time of the file, the model time and time step at which it was written and, with spatially varying meteo, the start of the meteo update interval at that time step (global attributes);
 * the identity of the grid: origin, cell size, rotation and size (global attributes), the grid indices and refinement level of each active cell (cell_n, cell_m, cell_level) and the two cells of each uv point (uv_cell_1, uv_cell_2).
 
+Not stored are the wave fields of SnapWave, the states of the structures of the drn file (gate opening, dike breach) and the non-hydrostatic pressure and vertical velocities.
+SnapWave computes the wave fields again at the start of the restarted simulation, with its update interval dtwave counted from tstart; the continuation is exact when the restart time is a wave update time of the run that wrote the file.
+
 SFINCS writes a restart file at the first time step at or after the requested time. When the next simulation starts at the time of the restart file (tstart), it continues from the model time and time step of that time step.
-A 'rstfile' that ends with '.nc' is read as netCDF, any other file as binary. The netCDF file must belong to the same grid and mask; SFINCS compares the grid identity above with that of the model and stops when they differ.
+A 'rstfile' that ends with '.nc' is read as netCDF, any other file as binary. The netCDF file must belong to the same grid and mask; SFINCS compares the grid identity above with that of the model and stops when they differ or when the file does not hold it.
 A state that the simulation uses but the file does not hold starts from its default value, with a warning.
 
 .. code-block:: text	

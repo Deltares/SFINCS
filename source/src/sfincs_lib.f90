@@ -65,7 +65,7 @@ module sfincs_lib
    use sfincs_data
    use sfincs_date
    use sfincs_output
-   use sfincs_initial_conditions, only: set_restart_time
+   use sfincs_initial_conditions, only: set_restart_time, apply_restart_process_states
    use sfincs_ncinput
    use sfincs_ncoutput
    use sfincs_momentum
@@ -187,6 +187,8 @@ module sfincs_lib
    !
    call initialize_urban_drainage()   ! Reads urb file (per-zone polygon drainage + outfall)
    !
+   call apply_restart_process_states() ! Infiltration and urban drainage states of a netCDF restart file
+   !
    if (nonhydrostatic) then
       !
       ! Initialize non-hydrostatic solver
@@ -231,11 +233,14 @@ module sfincs_lib
    tout        = t0
    dt          = 1.0e-6 ! First time step very small
    min_dt      = 1.0e-6 ! First time step very small
+   twindupd    = t0     ! time to update meteo
+   twaveupd    = t0     ! time to update waves
    !
-   ! A netCDF restart file holds the model time and time step of the time step at which it was
-   ! written; continue from these when tstart is the time of the restart file
+   ! A netCDF restart file holds the model time, time step and meteo update time of the time step
+   ! at which it was written; continue from these when tstart is the time of the restart file
    !
    call set_restart_time(t, min_dt)
+   !
    dtavg       = 0.0    ! average time step
    maxdepth    = 999.0  ! maximum depth over time step
    maxmaxdepth = 0.0    ! maximum depth over entire simulation
@@ -243,8 +248,6 @@ module sfincs_lib
    ntmapout    = 0      ! number of map time steps
    ntmaxout    = 0      ! number of max time steps
    nthisout    = 0      ! number of his time steps
-   twindupd    = t0       ! time to update meteo
-   twaveupd    = t0       ! time to update waves
    !
    write_map    = .false. ! write map output
    write_max    = .false. ! write max output

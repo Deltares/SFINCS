@@ -16,12 +16,18 @@ module sfincs_initial_conditions
    !   apply_restart_states()
    !     Set the states read from a netCDF restart file that initialize_hydro gives default
    !     values after set_initial_conditions (velocities, subgrid volumes, storage volumes,
-   !     wiggle suppression arrays).
+   !     wiggle suppression arrays, filtered water level).
    !     Called from: initialize_hydro (sfincs_domain)
    !
+   !   apply_restart_process_states()
+   !     Set the states read from a netCDF restart file that the initialization of infiltration
+   !     and urban drainage sets to zero (cumulative rainfall and infiltration, bucket storage,
+   !     cumulative injection of the urban drainage zones).
+   !     Called from: sfincs_initialize (sfincs_lib)
+   !
    !   set_restart_time(t, min_dt)
-   !     Continue from the model time and time step stored in a netCDF restart file, when tstart is
-   !     the time of the restart file.
+   !     Continue from the model time, time step and meteo update time stored in a netCDF restart
+   !     file, when tstart is the time of the restart file.
    !     Called from: sfincs_initialize (sfincs_lib)
    !
    !   read_binary_restart_file()
@@ -96,13 +102,24 @@ module sfincs_initial_conditions
    real*4, dimension(:),   allocatable :: restart_z_wetfrac
    real*4, dimension(:),   allocatable :: restart_zsm
    !
-   ! Time of a netCDF restart file (output time), the model time of the time step at which it was
-   ! written (the first time step at or after the output time) and the time step of that moment
+   ! States read from a netCDF restart file that the initialization of infiltration and urban
+   ! drainage (after initialize_hydro) sets to zero. They are set in apply_restart_process_states.
    !
-   logical :: restart_time_read = .false.
+   real*4, dimension(:),   allocatable :: restart_cumprcp
+   real*4, dimension(:),   allocatable :: restart_cuminf
+   real*4, dimension(:),   allocatable :: restart_bucket_volume
+   real*4, dimension(:),   allocatable :: restart_urb_zone_cumulative_injection
+   !
+   ! Time of a netCDF restart file (output time), the model time of the time step at which it was
+   ! written (the first time step at or after the output time), the time step of that moment and
+   ! the start of the meteo update interval of that moment
+   !
+   logical :: restart_time_read        = .false.
+   logical :: restart_meteo_time_read  = .false.
    real*8  :: restart_output_time
    real*8  :: restart_model_time
    real*4  :: restart_min_dt
+   real*4  :: restart_meteo_update_time
    !
    ! Fill value of inactive cells in the netCDF restart file
    !
@@ -387,12 +404,66 @@ contains
    end subroutine apply_restart_states
    !
    !
+   subroutine apply_restart_process_states()
+      !
+      ! Set the states read from a netCDF restart file that initialize_infiltration and
+      ! initialize_urban_drainage set to zero: cumulative rainfall and infiltration (the state of
+      ! the Curve Number method without recovery, cna), the bucket storage (bkt) and the
+      ! cumulative injection of the urban drainage zones. Must be called after these routines.
+      !
+      ! Called from: sfincs_initialize (sfincs_lib)
+      !
+      use sfincs_urban_drainage, only: nr_urban_drainage_zones, urb_zone_cumulative_injection
+      !
+      implicit none
+      !
+      if (allocated(restart_cumprcp)) then
+         !
+         if (allocated(cumprcp)) cumprcp = restart_cumprcp
+         deallocate(restart_cumprcp)
+         !
+      endif
+      !
+      if (allocated(restart_cuminf)) then
+         !
+         if (allocated(cuminf)) cuminf = restart_cuminf
+         deallocate(restart_cuminf)
+         !
+      endif
+      !
+      if (allocated(restart_bucket_volume)) then
+         !
+         if (size(bucket_volume) == np) bucket_volume = restart_bucket_volume
+         deallocate(restart_bucket_volume)
+         !
+      endif
+      !
+      if (allocated(restart_urb_zone_cumulative_injection)) then
+         !
+         if (size(restart_urb_zone_cumulative_injection) /= nr_urban_drainage_zones) then
+            !
+            write(logstr,'(a,i0,a,i0,a)')'Error    : restart file has ', size(restart_urb_zone_cumulative_injection), &
+               ' urban drainage zones, but the model has ', nr_urban_drainage_zones, ' !'
+            call stop_sfincs(trim(logstr), 1)
+            !
+         endif
+         !
+         urb_zone_cumulative_injection = restart_urb_zone_cumulative_injection
+         deallocate(restart_urb_zone_cumulative_injection)
+         !
+      endif
+      !
+   end subroutine apply_restart_process_states
+   !
+   !
    subroutine set_restart_time(t, min_dt)
       !
       ! A netCDF restart file holds the model time and the time step of the time step at which it
       ! was written, which can be later than the output time in its name. When tstart is the time
       ! of the restart file, the run continues from this model time and time step, so that it
-      ! repeats the time steps of the run that wrote the file.
+      ! repeats the time steps of the run that wrote the file. With spatially varying meteo, the
+      ! meteo update time twindupd is set to the start of the update interval of that time step.
+      ! Must be called after twindupd is initialized.
       !
       ! Input/output:
       !   t      : model time [s since tref], t0 on input
@@ -414,6 +485,15 @@ contains
          !
          write(logstr,'(a,f0.4,a)')'Info    : continuing from the model time of the restart file, ', restart_model_time - restart_output_time, ' s after tstart'
          call write_log(logstr, 0)
+         !
+         ! Spatially varying meteo: continue with the update interval of the run that wrote the
+         ! file (the fields are updated in the first time step, for the same interval)
+         !
+         if (meteo3d .and. restart_meteo_time_read) then
+            !
+            twindupd = restart_meteo_update_time
+            !
+         endif
          !
       else
          !
@@ -561,6 +641,7 @@ contains
       implicit none
       !
       integer          :: ncid
+      integer          :: varid
       integer          :: ikcuv2
       character(len=3) :: infiltration_type
       !
@@ -747,11 +828,61 @@ contains
          !
       endif
       !
+      ! Cumulative rainfall and infiltration (the state of cna) and the bucket storage (bkt). These
+      ! are set in apply_restart_process_states, after initialize_infiltration.
+      !
+      if (use_restart_variable(ncid, 'cumprcp', precip)) then
+         !
+         allocate(restart_cumprcp(np))
+         call read_restart_cell_real4(ncid, 'cumprcp', restart_cumprcp)
+         !
+      endif
+      !
+      if (use_restart_variable(ncid, 'cuminf', precip)) then
+         !
+         allocate(restart_cuminf(np))
+         call read_restart_cell_real4(ncid, 'cuminf', restart_cuminf)
+         !
+      endif
+      !
+      if (use_restart_variable(ncid, 'bucket_volume', infiltration_type == 'bkt')) then
+         !
+         allocate(restart_bucket_volume(np))
+         call read_restart_cell_real4(ncid, 'bucket_volume', restart_bucket_volume)
+         !
+      endif
+      !
+      ! Cumulative injection of the urban drainage zones, set in apply_restart_process_states after
+      ! initialize_urban_drainage (which checks the number of zones)
+      !
+      if (use_restart_variable(ncid, 'urb_zone_cumulative_injection', urbfile(1:4) /= 'none')) then
+         !
+         allocate(restart_urb_zone_cumulative_injection(restart_dimension_length(ncid, 'nr_urban_drainage_zones')))
+         NF90(nf90_inq_varid(ncid, 'urb_zone_cumulative_injection', varid))
+         NF90(nf90_get_var(ncid, varid, restart_urb_zone_cumulative_injection))
+         !
+      endif
+      !
       ! Model time and time step at which the file was written
       !
       restart_time_read = nf90_get_att(ncid, nf90_global, 'time',       restart_output_time) == nf90_noerr .and. &
                           nf90_get_att(ncid, nf90_global, 'model_time', restart_model_time)  == nf90_noerr .and. &
                           nf90_get_att(ncid, nf90_global, 'min_dt',     restart_min_dt)      == nf90_noerr
+      !
+      ! Start of the meteo update interval at that time step (spatially varying meteo)
+      !
+      if (meteo3d) then
+         !
+         restart_meteo_time_read = nf90_get_att(ncid, nf90_global, 'meteo_update_time', restart_meteo_update_time) == nf90_noerr
+         !
+         if (.not. restart_meteo_time_read) then
+            !
+            write(logstr,'(a)')'Warning : restart file does not contain meteo_update_time, the meteo update interval starts at tstart'
+            call write_log(logstr, 1)
+            !
+         endif
+         !
+      endif
       !
       NF90(nf90_close(ncid))
       !
@@ -910,8 +1041,9 @@ contains
       ! Called from: write_restart_file (sfincs_initial_conditions)
       !
       use sfincs_date
-      use sfincs_ncinput, only: handle_err
-      use quadtree,       only: quadtree_nr_points
+      use sfincs_ncinput,        only: handle_err
+      use quadtree,              only: quadtree_nr_points
+      use sfincs_urban_drainage, only: nr_urban_drainage_zones, urb_zone_cumulative_injection
       !
       implicit none
       !
@@ -925,6 +1057,8 @@ contains
       integer       :: ncid
       integer       :: cell_dimid
       integer       :: uv_dimid
+      integer       :: zone_dimid
+      integer       :: varid
       integer       :: ikcuv2
       !
       real*4,    dimension(:), allocatable :: uv_values
@@ -966,6 +1100,14 @@ contains
       NF90(nf90_put_att(ncid, nf90_global, 'rotation',          rotation))
       NF90(nf90_put_att(ncid, nf90_global, 'nmax',              nmax))
       NF90(nf90_put_att(ncid, nf90_global, 'mmax',              mmax))
+      !
+      if (meteo3d) then
+         !
+         ! Start of the meteo update interval of this time step
+         !
+         NF90(nf90_put_att(ncid, nf90_global, 'meteo_update_time', meteo_t0))
+         !
+      endif
       !
       NF90(nf90_enddef(ncid))
       !
@@ -1066,6 +1208,33 @@ contains
       elseif (inftype == 'hor') then
          !
          call write_restart_cell_real4(ncid, cell_dimid, 'rain_T1', 's', 'infiltration (negative) or recovery (positive) time', rain_T1)
+         !
+      elseif (inftype == 'bkt') then
+         !
+         call write_restart_cell_real4(ncid, cell_dimid, 'bucket_volume', 'm', 'bucket storage', bucket_volume)
+         !
+      endif
+      !
+      ! Cumulative rainfall and infiltration (the state of cna, and output)
+      !
+      if (allocated(cumprcp)) then
+         !
+         call write_restart_cell_real4(ncid, cell_dimid, 'cumprcp', 'm', 'cumulative rainfall', cumprcp)
+         call write_restart_cell_real4(ncid, cell_dimid, 'cuminf',  'm', 'cumulative infiltration', cuminf)
+         !
+      endif
+      !
+      ! Cumulative injection of the urban drainage zones
+      !
+      if (nr_urban_drainage_zones > 0) then
+         !
+         NF90(nf90_redef(ncid))
+         NF90(nf90_def_dim(ncid, 'nr_urban_drainage_zones', nr_urban_drainage_zones, zone_dimid))
+         NF90(nf90_def_var(ncid, 'urb_zone_cumulative_injection', NF90_FLOAT, (/zone_dimid/), varid))
+         NF90(nf90_put_att(ncid, varid, 'units',     'm3'))
+         NF90(nf90_put_att(ncid, varid, 'long_name', 'cumulative injection of the urban drainage zone'))
+         NF90(nf90_enddef(ncid))
+         NF90(nf90_put_var(ncid, varid, urb_zone_cumulative_injection))
          !
       endif
       !
@@ -1619,7 +1788,7 @@ contains
    function same_real4_attribute(ncid, attribute_name, model_value) result(same)
       !
       ! Whether a real global attribute of a netCDF restart file equals the value of the model.
-      ! A missing attribute gives a warning and counts as equal.
+      ! SFINCS stops when the attribute is missing.
       !
       ! Called from: check_restart_grid (sfincs_initial_conditions)
       !
@@ -1638,10 +1807,9 @@ contains
          !
       else
          !
-         write(logstr,'(a,a,a)')'Warning : restart file does not contain the grid attribute ', attribute_name, ', it is not checked'
-         call write_log(logstr, 1)
+         call stop_sfincs('Error    : restart file does not contain the grid attribute ' // attribute_name // ' !', 1)
          !
-         same = .true.
+         same = .false.
          !
       endif
       !
@@ -1651,7 +1819,7 @@ contains
    function same_int4_attribute(ncid, attribute_name, model_value) result(same)
       !
       ! Whether an integer global attribute of a netCDF restart file equals the value of the
-      ! model. A missing attribute gives a warning and counts as equal.
+      ! model. SFINCS stops when the attribute is missing.
       !
       ! Called from: check_restart_grid (sfincs_initial_conditions)
       !
@@ -1670,10 +1838,9 @@ contains
          !
       else
          !
-         write(logstr,'(a,a,a)')'Warning : restart file does not contain the grid attribute ', attribute_name, ', it is not checked'
-         call write_log(logstr, 1)
+         call stop_sfincs('Error    : restart file does not contain the grid attribute ' // attribute_name // ' !', 1)
          !
-         same = .true.
+         same = .false.
          !
       endif
       !
@@ -1684,7 +1851,7 @@ contains
       !
       ! Whether an integer cell variable of a netCDF restart file (all cells of the grid) equals
       ! the values of the active cells of the model, with the fill value in the inactive cells.
-      ! A missing variable gives a warning and counts as equal.
+      ! SFINCS stops when the variable is missing.
       !
       ! Called from: check_restart_grid (sfincs_initial_conditions)
       !
@@ -1714,10 +1881,9 @@ contains
          !
       else
          !
-         write(logstr,'(a,a,a)')'Warning : restart file does not contain the grid variable ', varname, ', it is not checked'
-         call write_log(logstr, 1)
+         call stop_sfincs('Error    : restart file does not contain the grid variable ' // varname // ' !', 1)
          !
-         same = .true.
+         same = .false.
          !
       endif
       !
@@ -1727,7 +1893,7 @@ contains
    function same_uv_int4_variable(ncid, varname, model_values) result(same)
       !
       ! Whether an integer uv point variable of a netCDF restart file equals the values of the
-      ! model. A missing variable gives a warning and counts as equal.
+      ! model. SFINCS stops when the variable is missing.
       !
       ! Called from: check_restart_grid (sfincs_initial_conditions)
       !
@@ -1753,10 +1919,9 @@ contains
          !
       else
          !
-         write(logstr,'(a,a,a)')'Warning : restart file does not contain the grid variable ', varname, ', it is not checked'
-         call write_log(logstr, 1)
+         call stop_sfincs('Error    : restart file does not contain the grid variable ' // varname // ' !', 1)
          !
-         same = .true.
+         same = .false.
          !
       endif
       !

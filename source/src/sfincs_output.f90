@@ -203,7 +203,7 @@ module sfincs_output
    use sfincs_timers
    use sfincs_src_structures,     only: nr_src_structures
    use sfincs_discharges,         only: nr_discharge_points
-   use sfincs_urban_drainage,     only: nr_urban_drainage_zones
+   use sfincs_urban_drainage,     only: nr_urban_drainage_zones, urb_zone_cumulative_injection
    use sfincs_initial_conditions, only: write_restart_file
    !
    implicit none
@@ -283,6 +283,16 @@ module sfincs_output
                !$acc update host(rain_T1, qinfmap)
             elseif (inftype == 'hor') then
                !$acc update host(qinfmap)
+            elseif (inftype == 'bkt') then
+               !$acc update host(bucket_volume)
+            endif
+            !
+            if (allocated(cumprcp)) then
+               !$acc update host(cumprcp, cuminf)
+            endif
+            !
+            if (nr_urban_drainage_zones > 0) then
+               !$acc update host(urb_zone_cumulative_injection)
             endif
             !
          endif
