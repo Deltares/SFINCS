@@ -505,7 +505,7 @@ CONTAINS
        ! Returns:
        !   date_string : date string (yyyymmdd.HHMMSS)
        !
-       ! Called from: write_rst_file (sfincs_output)
+       ! Called from: write_binary_restart_file, write_netcdf_restart_file (sfincs_initial_conditions)
        !   
        character*15                 :: date_string
        character*15                 :: tref_string

@@ -478,6 +478,11 @@ Parameters for model output
 	  :description:		Restart file output interval, turned of by default.
 	  :units:		s
 	  :default:		0	  	  
+	restart_file_format - added from SFINCS v2.5.1 onwards
+	  :description:		Format of the restart files that SFINCS writes: binary (sfincs.yyyymmdd.HHMMSS.rst) or netCDF (sfincs_restart.yyyymmdd.HHMMSS.nc, full model state). Only the first three characters count, so 'binary' and 'netcdf' work as well.
+	  :units:		-
+	  :default:		bin
+	  :options:		bin, net
 	dtwnd
 	  :description:		Time-interval on which spatially varying meteo conditions (spiderweb, precipitation, pressure and wind) are updated from file (<v2.0.0 was only wind). When specifying input 2D fields on a finer resolution than 'dtwnd' (default 30 minutes), this value should be put smaller.
 	  :units:		s
@@ -734,10 +739,10 @@ Domain
 	  :required:		no
 	  :format:		**bin**		
 	rstfile = sfincs.rst
-	  :description:		More advanced restartfile that can also contain fluxes and velocities. As produced by SFINCS if dtrstout > 0 OR trstout > 0. Type of restart - 1: zs, qx, qy, umean and vmean  - 2: zs, qx, qy - 3: zs
+	  :description:		More advanced restartfile that can also contain fluxes and velocities. As produced by SFINCS if dtrstout > 0 OR trstout > 0. Type of restart - 1: zs, qx, qy, umean and vmean  - 2: zs, qx, qy - 3: zs. A file that ends with '.nc' is read as a netCDF restart file (see restart_file_format).
 	  :units:		-
 	  :required:		no 
-	  :format:		bin	
+	  :format:		bin or netCDF	
 
 Forcing - Water levels and waves
 -----

@@ -111,6 +111,7 @@ contains
       call get_keyword(500, 'dtmaxout',                        dtmaxout,                        9999999.0)         ! zsmax etc. interval (s); <= 0 = no max output
       call get_keyword(500, 'dtrstout',                        dtrstout,                        0.0)               ! restart interval (s); 0 = no periodic restart
       call get_keyword(500, 'trstout',                         trst,                            -999.0)            ! single restart time (s rel. tref); -999 = unused
+      call get_keyword(500, 'restart_file_format',             restart_file_format,             'bin')             ! restart output format (bin/net)
       call get_keyword(500, 'dthisout',                        dthisout,                        600.0)             ! his output interval (s)
       call get_keyword(500, 'dtwave',                          dtwave,                          3600.0)            ! SnapWave update interval (s)
       call get_keyword(500, 'dtwnd',                           dtwindupd,                       1800.0)            ! 2D meteo update interval (s)
@@ -566,6 +567,14 @@ contains
       endif
       !
       ! Determine true/false flags for both types of active wave makers
+      !
+      ! Only the first three characters count, so binary and netcdf work as well
+      !
+      restart_file_format = restart_file_format(1:3)
+      !
+      if (restart_file_format /= 'bin' .and. restart_file_format /= 'net') then
+         call stop_sfincs('Error! restart_file_format must be bin or net !', 1)
+      endif
       !
       wavemaker_timeseries = wavemaker_timeseries_wvmfile(1:4) /= 'none'
       wavemaker_snapwave   = wavemaker_wvmfile(1:4) /= 'none'
