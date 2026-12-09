@@ -130,8 +130,9 @@
 ! - the variable itself is grid-agnostic (SnapWave output now reads the
 !   snapwave_* node arrays via use_sw_index on both quadtree and regular).
 !
-! Dynamic bed level (`store_dynamic_bed_level`): zb gets a time dimension on
-! all grid types. For subgrid runs zb holds subgrid_z_zmin.
+! Model-physics asymmetries that propagate into output (not a netCDF concern):
+! - dynamic bed level (`store_dynamic_bed_level`) only updates on regular
+!   non-subgrid runs, so zb is time-varying there and static everywhere else.
 !
 ! ============================================================================
 module sfincs_ncoutput
@@ -496,11 +497,11 @@ contains
    endif
    !
    ! -------------------------------------------------------
-   ! zb: time-varying with store_dynamic_bed_level (bed can change through
-   ! BMI dzbext), static otherwise. For subgrid runs zb holds subgrid_z_zmin.
+   ! zb: time-varying only on regular non-subgrid runs with store_dynamic_bed_level;
+   ! static for quadtree, subgrid, or static-bed regular runs.
    ! Def condition matches the write condition in ncoutput_update_map.
    ! -------------------------------------------------------
-   if (store_dynamic_bed_level) then
+   if (.not. use_quadtree .and. store_dynamic_bed_level .and. .not. subgrid) then
       call def_time_cell_float('zb', map_file%zb_varid, 'm', 'Bed level above reference level', standard_name='altitude')
    else
       call def_static_cell_float('zb', map_file%zb_varid, 'm', 'Bed level above reference level', standard_name='altitude')
@@ -801,10 +802,12 @@ contains
    !
    ! Cell-data writes — uniform via gather/put helpers
    !
-   ! zb static write — only when the def chose the static shape. With
-   ! store_dynamic_bed_level, zb is written each timestep in
-   ! ncoutput_update_map instead.
-   if (.not. store_dynamic_bed_level) then
+   ! zb static write — fires whenever the def chose the static shape.
+   ! That is: quadtree, OR regular without dynamic bed level, OR subgrid
+   ! (subgrid_z_zmin is a single value per cell so dynamic bed level does
+   ! not apply). The complement (regular + dynamic bed level + non-subgrid)
+   ! is written each timestep in ncoutput_update_map instead.
+   if (use_quadtree .or. .not. store_dynamic_bed_level .or. subgrid) then
       if (subgrid) then
          call put_static_cell_float(map_file%ncid, map_file%zb_varid, subgrid_z_zmin, FILL_VALUE)
       else
@@ -1384,13 +1387,9 @@ contains
       call write_cell_var_wet(map_file%ncid, map_file%zs_varid, real(zs,4), zb,             ntmapout)
    endif
    !
-   ! Optional time-varying zb (subgrid_z_zmin for subgrid runs)
-   if (store_dynamic_bed_level) then
-      if (subgrid) then
-         call write_cell_var(map_file%ncid, map_file%zb_varid, subgrid_z_zmin, ntmapout)
-      else
-         call write_cell_var(map_file%ncid, map_file%zb_varid, zb,             ntmapout)
-      endif
+   ! Optional time-varying zb (regular grid, non-subgrid)
+   if (.not. use_quadtree .and. store_dynamic_bed_level .and. .not. subgrid) then
+      call write_cell_var(map_file%ncid, map_file%zb_varid, zb, ntmapout)
    endif
    !
    ! h = zs - zref, only in wet cells (consistent with zs, hmax and point_h)
@@ -1972,7 +1971,7 @@ contains
    ! Called from: ncoutput_his_init (sfincs_ncoutput), ncoutput_map_init (sfincs_ncoutput)
    !
    use sfincs_data
-   use sfincs_nonhydrostatic, only: nonh_fnudge, nonh_tstop, nonh_tol, nonh_itermax, nonh_movingbed, nonh_filter, &
+   use sfincs_nonhydrostatic, only: nonh_fnudge, nonh_tstop, nonh_tol, nonh_itermax, nonh_filter, &
                                     nonh_brfr, nonh_treform, nonh_pade_beta
    use sfincs_src_structures, only: drnfile
    use sfincs_discharges,     only: srcfile, disfile, netsrcdisfile
@@ -2096,7 +2095,6 @@ contains
         NF90(nf90_put_att(ncid, varid, 'nonh_tstop',nonh_tstop))
         NF90(nf90_put_att(ncid, varid, 'nonh_tol',nonh_tol))
         NF90(nf90_put_att(ncid, varid, 'nonh_itermax',nonh_itermax))
-        NF90(nf90_put_att(ncid, varid, 'nonh_movingbed',logical2int(nonh_movingbed)))
         NF90(nf90_put_att(ncid, varid, 'nonh_filter',nonh_filter))
         NF90(nf90_put_att(ncid, varid, 'nonh_brfr',nonh_brfr))
         NF90(nf90_put_att(ncid, varid, 'nonh_treform',nonh_treform))

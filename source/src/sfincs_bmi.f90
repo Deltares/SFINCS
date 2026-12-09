@@ -60,8 +60,8 @@ module sfincs_bmi
    !     Return the current simulation time.
    !     Called from: external BMI caller, through the C interface (e.g. a model coupler)
    !
-   !   bmi_update_bed_level()
-   !     Apply the external bed level change dzbext (C name update_bed_level).
+   !   update_zbuv()
+   !     Update the bed level at the uv points.
    !     Called from: external BMI caller, through the C interface (e.g. a model coupler)
    !
    !   update_apparent_roughness()
@@ -130,7 +130,6 @@ module sfincs_bmi
    use sfincs_lib
    use sfincs_data
    use sfincs_domain
-   use sfincs_bed_update
    use sfincs_wave_enhanced_roughness
    !   
    implicit none
@@ -150,7 +149,7 @@ module sfincs_bmi
    public :: get_end_time
    public :: get_time_step
    public :: get_current_time
-   public :: bmi_update_bed_level
+   public :: update_zbuv
    public :: update_apparent_roughness
    public :: get_sfincs_cell_index
    public :: get_sfincs_cell_indices
@@ -191,10 +190,9 @@ contains
       ! Called from: external BMI caller, through the C interface (e.g. a model coupler)
       !
       integer(kind=c_int) :: ierr
-      bmi        = .true.
-      use_qext   = .true.
-      use_dzbext = .false.   ! switched on by the caller with set_logical("dzbext", 1)
-      ierr       = sfincs_initialize()
+      bmi  = .true.
+      use_qext = .true.
+      ierr = sfincs_initialize()
 
    end function initialize
    
@@ -302,12 +300,6 @@ contains
          ! that still provide m/s must now multiply by the cell area.
          !
          c_data = c_loc(qext)
-      case("dzbext")
-         if (.not. allocated(dzbext)) then
-            allocate(dzbext(np))
-            dzbext = 0.0
-         endif
-         c_data = c_loc(dzbext)
       case("uorb")
          c_data = c_loc(uorb)
       case default
@@ -353,12 +345,6 @@ contains
          var_shape(1) = size(z_index_z_n)
       case("qext")
          var_shape(1) = size(qext)
-      case("dzbext")
-         if (.not. allocated(dzbext)) then
-            allocate(dzbext(np))
-            dzbext = 0.0
-         endif
-         var_shape(1) = size(dzbext)
       case default
          ierr = -1
       end select
@@ -393,7 +379,7 @@ contains
       var_name = char_array_to_string(c_var_name, strlen(c_var_name, BMI_LENVARADDRESS))
 
       select case(var_name)
-      case("z_xz", "z_yz", "zb", "subgrid_z_zmin", "qext", "dzbext", "uorb")
+      case("z_xz", "z_yz", "zb", "subgrid_z_zmin", "qext", "uorb")
          type_name = "float"
       case("zs")
          type_name = "double"
@@ -435,7 +421,7 @@ contains
       var_name = char_array_to_string(c_var_name, strlen(c_var_name, BMI_LENVARADDRESS))
       
       select case(var_name)
-      case("z_xz", "z_yz", "zs", "zb", "subgrid_z_zmin", "qext", "dzbext", "uorb")
+      case("z_xz", "z_yz", "zs", "zb", "subgrid_z_zmin", "qext", "uorb")
          rank = 1
       case default
          ierr = -1
@@ -479,23 +465,7 @@ contains
          ! Switch the external source/sink qext (m3/s per cell) on or off
          !
          use_qext = bval
-         !write(*,*)'use_qext = ', use_qext
-      case("dzbext")
-         !
-         ! Lazily allocate the external delta-bed-level array on first enable.
-         ! Once allocated we keep it around; toggling the flag off later just
-         ! disables the update path without freeing memory (same pattern as
-         ! qext is handled elsewhere).
-         !
-         if (bval .and. .not. allocated(dzbext)) then
-            !
-            allocate(dzbext(np))
-            dzbext = 0.0
-            !
-         endif
-         !
-         use_dzbext = bval
-         !
+         !write(*,*)'use_qext = ', use_qext 
       case default
          ierr = -1
       end select
@@ -586,22 +556,20 @@ contains
 
    end function get_current_time
 
-   function bmi_update_bed_level() result(ierr) bind(C, name="update_bed_level")
-   ! Apply dzbext to the bed-level arrays (zb or subgrid_z_zmin/zmax and
-   ! subgrid_uv_zmin/zmax), rebuild zbuvmx for non-subgrid runs, lift the water
-   ! surface over the moving cells and refresh the bed level at observation points.
+   function update_zbuv() result(ierr) bind(C, name="update_zbuv")
+   ! Update bed level at uv points
    !
    ! Returns:
    !   ierr : error code (0 = success)
    !
    ! Called from: external BMI caller, through the C interface (e.g. a model coupler)
    !
-   !DEC$ ATTRIBUTES DLLEXPORT :: bmi_update_bed_level
+   !DEC$ ATTRIBUTES DLLEXPORT :: update_zbuv
       integer(kind=c_int) :: ierr
-      call update_bed_level()
+      call compute_zbuvmx()
       ierr = 0
-
-   end function bmi_update_bed_level
+   
+   end function update_zbuv
    
    function update_apparent_roughness() result(ierr) bind(C, name="update_apparent_roughness")
    ! Update apparent roughness at uv points

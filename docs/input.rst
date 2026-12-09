@@ -830,41 +830,6 @@ This currently entails 'type 1', meaning both the water level, fluxes and mean v
 	# Second simulation: start from that restart file
 	sf.config.set("rstfile", "../simulation_01/sfincs.rst")
 
-Bed level change during a simulation
-^^^^^
-
-The bed level can be changed while SFINCS is running, for instance to move a landslide over the bed or to apply the sea floor deformation of an earthquake over time.
-This is only possible when SFINCS is run from another program through its BMI (see e.g. the Python package 'xmipy'), added from SFINCS v2.5.1 onwards.
-It works on regular, subgrid and quadtree grids.
-
-The calling program does the following:
-
-.. code-block:: text
-
-	1) once, after 'initialize':    set_logical("dzbext", 1)         switches the option on
-	                                get_value_ptr("dzbext")          array with one value per cell [m]
-
-	2) every time the bed changes:  write the change in bed level since the previous call into 'dzbext'
-	                                (positive = bed goes up), then call update_bed_level()
-
-	3) continue with 'update' for the next time step
-
-In 'update_bed_level' SFINCS moves the bed (the subgrid tables in subgrid mode) and lifts the water surface in the wet cells with it, so that the water volume is conserved.
-The calling program should therefore not change the water level itself. Dry cells follow the bed.
-Where the bed is given as a target level, compute the change against the bed level in SFINCS ('zb', or 'subgrid_z_zmin' in subgrid mode), which is stored in single precision.
-
-A change in bed level that is narrow compared with the water depth does not appear one-to-one at the water surface.
-SFINCS therefore smooths the lift of the water surface over a distance of 'movingbed_filter' times the water depth (default 0.8), while keeping its volume.
-With 'movingbed_filter = 0' the water surface follows the bed change exactly.
-
-With 'store_dynamic_bed_level = 1' the bed level 'zb' is written to the map file at every map output time.
-
-The waves that a landslide generates are short compared with the water depth; for those, combine the bed level change with the non-hydrostatic option (see 'User manual - Non-hydrostatic').
-
-**NOTE - 'update_bed_level' replaces the BMI function 'update_zbuv' of earlier versions**
-
-**NOTE - A restart file does not contain the changed bed level, so restarting a simulation in which the bed has moved is not supported**
-
 Model settings
 -----
 

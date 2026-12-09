@@ -68,14 +68,7 @@ module sfincs_nonhydrostatic
    ! (one-layer Keller-box constraint with the bottom condition eliminated,
    ! Escalante, Morales de Luna & Castro 2018, eq. 6). There is therefore no
    ! separate w_b: ws is the depth-mean vertical velocity (w_s + w_b)/2, updated
-   ! by the pressure only, and a moving bed (nonh_movingbed) enters as the known
-   ! source d(zb)/dt on the right-hand side. The source is the depth-filtered bed
-   ! increment dzbext_filtered that update_bed_level (sfincs_domain) produces
-   ! from dzbext (movingbed_filter, Gaussian std = factor x depth of the moving
-   ! cells, because a single layer lacks the Kajiura attenuation of short bed
-   ! features); the same filtered increment lifts the free surface there, so the
-   ! mass and the pressure source of a moving bed are consistent on every grid
-   ! type.
+   ! by the pressure only. The bed is fixed: there is no d(zb)/dt source.
    !
    ! BOUSSINESQ DISPERSION CORRECTION. Linearised on a flat bed the plain
    ! Keller-box scheme is, with the vertical factor kappa,
@@ -112,7 +105,7 @@ module sfincs_nonhydrostatic
    ! Laplacian (symmetric, positive semi-definite, zero row sum), so the operator
    ! stays SPD and the CG solver, the momentum predictor and the flux correction
    ! are untouched. ws is taken from the constraint,
-   ! ws = G^T (hu u^{n+1}) + d(zb)/dt, plus the residual A p - b of the solve:
+   ! ws = G^T (hu u^{n+1}), plus the residual A p - b of the solve:
    ! the sum is the vertical equation with the solved pressure, so the residual
    ! enters the next right-hand side and is cancelled by the next solve, while
    ! the pressure filter (nonh_filter) acts as applied. (The constraint value
@@ -182,7 +175,6 @@ module sfincs_nonhydrostatic
    real*4    :: nonh_brfr        ! Froude breaking onset (NEOWAVE); 0 = off (no breaking)
    real*4    :: nonh_treform     ! breaking reformation time scale (s): released cells recover gradually, brfac += dt/treform; 0 = instant
    real*4    :: nonh_tol         ! CG relative tolerance (scaled residual norm)
-   logical   :: nonh_movingbed   ! add d(zb)/dt (= dzbext_filtered/dt) as the moving-bed source of the layer constraint, so a moving seafloor radiates a depth-filtered (Kajiura-like) surface response
    real*4    :: nonh_pade_beta   ! coefficient beta of the Boussinesq dispersion correction (default 0.04; 1/15 = Pade [2/2] of Airy, 0 = [0/2])
    !
    ! Keller-box factor (3/4) and weight of the face products of the operator
@@ -246,14 +238,6 @@ module sfincs_nonhydrostatic
    real*4, dimension(:), allocatable    :: nh_s       ! s = A p (recurrence)     (0:nrows)
    real*4, dimension(:), allocatable    :: nh_w       ! w = A r                  (0:nrows)
    real*4, dimension(:), allocatable    :: nh_b       ! scaled right-hand side   (0:nrows)
-   !
-   ! Moving-bed rate d(zb)/dt = dzbext_filtered/dt of this step per row: the known
-   ! source of the layer-consistent constraint (nonh_movingbed).
-   ! Bed increments below movingbed_dzb_ulps float32 ulps of the bed level (of 1 m for
-   ! |zb| < 1 m) are round-off of the caller's bed difference, not motion; they are
-   ! dropped by update_bed_level (sfincs_bed_update) when it builds dzbext_filtered.
-   !
-   real*4, dimension(:), allocatable    :: nh_dzbdt   ! d(zb)/dt this step       (nrows)
    !
    real*4    :: huthresh_nh
    !
@@ -494,24 +478,22 @@ contains
       allocate(nh_s(0:nrows))
       allocate(nh_w(0:nrows))
       allocate(nh_b(0:nrows))
-      allocate(nh_dzbdt(nrows))
       !
       !$omp parallel do schedule ( static ) private ( i )
       do i = 1, nrows
          !
-         nh_dzbdt(i) = 0.0
-         nh_aw(i)    = 0.0
-         nh_ae(i)    = 0.0
-         nh_as(i)    = 0.0
-         nh_an(i)    = 0.0
-         nh_scl(i)   = 1.0
-         nh_sclo(i)  = 1.0
-         nh_y(i)     = 0.0
-         nh_r(i)     = 0.0
-         nh_p(i)     = 0.0
-         nh_s(i)     = 0.0
-         nh_w(i)     = 0.0
-         nh_b(i)     = 0.0
+         nh_aw(i)   = 0.0
+         nh_ae(i)   = 0.0
+         nh_as(i)   = 0.0
+         nh_an(i)   = 0.0
+         nh_scl(i)  = 1.0
+         nh_sclo(i) = 1.0
+         nh_y(i)    = 0.0
+         nh_r(i)    = 0.0
+         nh_p(i)    = 0.0
+         nh_s(i)    = 0.0
+         nh_w(i)    = 0.0
+         nh_b(i)    = 0.0
          !
       enddo
       !$omp end parallel do
@@ -530,7 +512,7 @@ contains
       !
       !$acc enter data copyin( nh_nbw, nh_nbe, nh_nbs, nh_nbn, &
       !$acc                    nh_aw, nh_ae, nh_as, nh_an, nh_scl, nh_sclo, &
-      !$acc                    nh_y, nh_r, nh_p, nh_s, nh_w, nh_b, nh_dzbdt, &
+      !$acc                    nh_y, nh_r, nh_p, nh_s, nh_w, nh_b, &
       !$acc                    pnh, ws, Dnm, nm_index_of_row, &
       !$acc                    nh_dvert, nh_brfac, nh_bract, &
       !$acc                    nh_faceuv, nh_faceL, nh_faceR, nh_cellface, &
@@ -571,7 +553,7 @@ contains
       integer   :: i, ip, ipuv, nm, nmu, iuvl, iuvr, j, f, iter, cnt
       real*4    :: dtrho, kbfac, pdf, ta, hu, Dnm1, Dnmu, abf, tf, dval, sq, braw, accv, sumn, brrec, act
       real*4    :: qr, ql, dzdt, gf, pL, pR, unh
-      real*4    :: alpha, beta, fmb
+      real*4    :: alpha, beta
       real*8    :: gam8, del8, bn8, gamold8, alpha8, beta8, pap8, bnorm8
       logical   :: bndok
       !
@@ -748,57 +730,11 @@ contains
       enddo
       !$omp end parallel do
       !
-      ! 2b) Moving-bed source of the layer-consistent constraint: d(zb)/dt =
-      !     dzbext_filtered/dt of this step per wet row. dzbext_filtered
-      !     is built by update_bed_level (sfincs_domain) from the caller's dzbext:
-      !     round-off increments dropped (a few float32 ulps of the bed level; divided
-      !     by the 1e-6 s start-up step such noise is a 1e-2 m/s bed velocity whose
-      !     impulse pressure the CG does not clean up, a static slide then radiated a
-      !     6 cm wave train on LS1), wet cells only, depth-filtered (movingbed_filter).
-      !     Host loop (dzbext_filtered is a host array), pushed to the device. fmb
-      !     switches the source on in the assembly; nh_dzbdt is only read when fmb = 1.
-      !     The increment is used once: it is set to zero here after use, so that a later
-      !     time step in which the caller did not call update_bed_level gets no source.
-      !     GPU builds: this loop reads the host zs and zb. update_bed_level has copied
-      !     zs from the device in the same time step, before the surface lift, and the
-      !     momentum update in between does not change zs, so both are current here.
-      !
-      fmb = 0.0
-      !
-      if (nonh_movingbed .and. use_dzbext .and. dt > 0.0) then
-         !
-         if (allocated(dzbext_filtered)) then
-            !
-            fmb = 1.0
-            !
-            !$omp parallel do schedule ( static ) private ( i, nm )
-            do i = 1, nrows
-               !
-               nm          = nm_index_of_row(i)
-               nh_dzbdt(i) = 0.0
-               !
-               if (zs(nm) - zb(nm) > huthresh_nh) then
-                  !
-                  nh_dzbdt(i) = dzbext_filtered(nm) / dt
-                  !
-               endif
-               !
-            enddo
-            !$omp end parallel do
-            !
-            !$acc update device(nh_dzbdt)
-            !
-            dzbext_filtered = 0.0
-            !
-         endif
-         !
-      endif
-      !
       ! 3) ASSEMBLY (once per solve). Per row: raw off-diagonals a_ij = dtrho*hu*cR*cL
       !    (one product per incident face, same both ways -> symmetric), the diagonal
       !    dval = dvert + sum dtrho*hu*coef^2, the scaling scl = 1/sqrt(dval), the
       !    breaking-masked scaling sclo, the SCALED right-hand side
-      !    b = scl * [ G^T (hu u*) - ws + d(zb)/dt ], and the warm start
+      !    b = scl * [ G^T (hu u*) - ws ], and the warm start
       !    y0 = pnh * sqrt(dval) (scaled previous pressure; 0 at breaking cells).
       !    The face product ta = dtrho*hu*cR*cL is weighted by pdf = 1 + 3 beta and
       !    the diagonal gets the matching -(pdf - 1) ta, i.e. the added part is a
@@ -809,9 +745,8 @@ contains
       !    contains the bed-slope part of w_b implicitly and symmetrically
       !    (Keller-box constraint with the bottom condition eliminated, Escalante
       !    et al. 2018 eq. 6). ws holds the depth-mean vertical velocity
-      !    (w_s + w_b)/2 and the constraint is G^T (hu u^{n+1}) = ws^{n+1} -
-      !    d(zb)/dt, so b = scl * [ G^T (hu u*) - ws + d(zb)/dt ] with no separate
-      !    w_b.
+      !    (w_s + w_b)/2 and the constraint is G^T (hu u^{n+1}) = ws^{n+1}, so
+      !    b = scl * [ G^T (hu u*) - ws ] with no separate w_b.
       !
       !$acc parallel loop default(present)
       !$omp parallel do schedule ( static ) private ( i, dval, braw, f, tf, ta, sq, act )
@@ -819,7 +754,7 @@ contains
          !
          dval = nh_dvert(i)
          !
-         braw = - ws(i) + fmb * nh_dzbdt(i)
+         braw = - ws(i)
          !
          f = nh_cellface(1, i)
          !
@@ -1149,7 +1084,7 @@ contains
          ! (w_s + w_b)/2 of the Keller box; the bed kinematics are carried by
          ! the operator (layer term abf), so there is no separate w_b.
          !
-         ! Boussinesq form: ws from the constraint G^T (hu u^{n+1}) + d(zb)/dt
+         ! Boussinesq form: ws from the constraint G^T (hu u^{n+1})
          ! with the corrected velocities, PLUS the residual A p - b of this
          ! solve (scaled CG residual nh_r, unscaled with 1/scl; zero at
          ! breaking rows). The sum equals ws^n + A p - L p_f, i.e. the
@@ -1162,7 +1097,7 @@ contains
          ! the flow for good: at the 1 % tolerance one impulsive solve (LS1,
          ! 5 mm bed jump in a step) was a 2 cm spurious wave at the gauges.
          !
-         accv = fmb * nh_dzbdt(i)
+         accv = 0.0
          f = nh_cellface(1, i)
          if (f > 0) accv = accv + nh_cR(f) * nh_hu(f) * uv(nh_faceuv(f))
          f = nh_cellface(2, i)
