@@ -812,10 +812,14 @@ The netCDF file is named sfincs_restart.yyyymmdd.HHMMSS.nc and holds the state o
 * cell values (dimension mesh2d_nFaces, the cells of the quadtree or index file, as in other netCDF input files): water level zs (double precision), the water volume z_volume (subgrid), the remaining storage volume storage_volume (volfile), the arrays of the wiggle suppression, the filtered water level zsm (wave maker and SnapWave), the cumulative rainfall and infiltration cumprcp and cuminf (with rainfall; the state of cna) and the state of the infiltration (infiltration rate qinfmap; cnb: scs_Se, scs_P1, scs_F1, scs_S1, scs_rain and rain_T1; gai: GA_sigma, GA_F and rain_T1; hor: rain_T1; bkt: bucket_volume);
 * values on the uv points (dimension nuv): flux q, velocity uv, wet flag kfuv and, at the boundary uv points, the mean velocity uvmean;
 * the cumulative injection of each urban drainage zone (urb_zone_cumulative_injection, dimension nr_urban_drainage_zones);
+* for wave makers, the filtered mean flux and its trend at the wave maker points (wavemaker_uvmean, wavemaker_uvtrend, dimension nr_wavemaker_points) and, with a spectral signal, the phases of the wave components (wavemaker_phi_ig and wavemaker_phi_inc, dimensions nr_wavemaker_frequencies_ig and nr_wavemaker_frequencies_inc);
+* for the structures of the drn and dkb files (dimension nr_src_structures), the open fraction of gates (src_struc_fraction_open), the width and crest level of dike breaches (src_struc_breach_width, src_struc_breach_level) and the discharge of the previous time step (src_struc_q_now);
 * the time of the file, the model time and time step at which it was written and, with spatially varying meteo, the start of the meteo update interval at that time step (global attributes);
 * the identity of the grid: origin, cell size, rotation and size (global attributes), the grid indices and refinement level of each active cell (cell_n, cell_m, cell_level) and the two cells of each uv point (uv_cell_1, uv_cell_2).
 
-Not stored are the wave fields of SnapWave, the states of the structures of the drn file (gate opening, dike breach) and the non-hydrostatic pressure and vertical velocities.
+Not stored are the wave fields of SnapWave and the non-hydrostatic pressure and vertical velocities.
+The spin-up (tspinup) is not part of the restart: do not write restart files within the spin-up period, and set tspinup = 0 in the restarted simulation.
+The maximum values of the map output (zsmax, vmax and others) cover only the restarted simulation.
 SnapWave computes the wave fields again at the start of the restarted simulation, with its update interval dtwave counted from tstart; the continuation is exact when the restart time is a wave update time of the run that wrote the file.
 
 SFINCS writes a restart file at the first time step at or after the requested time. When the next simulation starts at the time of the restart file (tstart), it continues from the model time and time step of that time step.

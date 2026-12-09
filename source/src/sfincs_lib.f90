@@ -187,8 +187,6 @@ module sfincs_lib
    !
    call initialize_urban_drainage()   ! Reads urb file (per-zone polygon drainage + outfall)
    !
-   call apply_restart_process_states() ! Infiltration and urban drainage states of a netCDF restart file
-   !
    if (nonhydrostatic) then
       !
       ! Initialize non-hydrostatic solver
@@ -212,6 +210,10 @@ module sfincs_lib
       call initialize_bathtub()
       !
    endif
+   !
+   ! Infiltration, urban drainage and wave maker states of a netCDF restart file
+   !
+   call apply_restart_process_states()
    !
    ! Write processes overview before SnapWave coupling, so the SFINCS
    ! summary is not buried below the SnapWave start-up output

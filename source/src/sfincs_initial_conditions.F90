@@ -20,9 +20,9 @@ module sfincs_initial_conditions
    !     Called from: initialize_hydro (sfincs_domain)
    !
    !   apply_restart_process_states()
-   !     Set the states read from a netCDF restart file that the initialization of infiltration
-   !     and urban drainage sets to zero (cumulative rainfall and infiltration, bucket storage,
-   !     cumulative injection of the urban drainage zones).
+   !     Set the states read from a netCDF restart file that the initialization of infiltration,
+   !     urban drainage and wave makers resets (cumulative rainfall and infiltration, bucket
+   !     storage, cumulative injection of the urban drainage zones, wave maker filter and phases).
    !     Called from: sfincs_initialize (sfincs_lib)
    !
    !   set_restart_time(t, min_dt)
@@ -109,6 +109,14 @@ module sfincs_initial_conditions
    real*4, dimension(:),   allocatable :: restart_cuminf
    real*4, dimension(:),   allocatable :: restart_bucket_volume
    real*4, dimension(:),   allocatable :: restart_urb_zone_cumulative_injection
+   real*4, dimension(:),   allocatable :: restart_wavemaker_uvmean
+   real*4, dimension(:),   allocatable :: restart_wavemaker_uvtrend
+   real*4, dimension(:),   allocatable :: restart_wavemaker_phi_ig
+   real*4, dimension(:),   allocatable :: restart_wavemaker_phi_inc
+   real*4, dimension(:),   allocatable :: restart_src_struc_fraction_open
+   real*4, dimension(:),   allocatable :: restart_src_struc_breach_width
+   real*4, dimension(:),   allocatable :: restart_src_struc_breach_level
+   real*4, dimension(:),   allocatable :: restart_src_struc_q_now
    !
    ! Time of a netCDF restart file (output time), the model time of the time step at which it was
    ! written (the first time step at or after the output time), the time step of that moment and
@@ -133,6 +141,8 @@ module sfincs_initial_conditions
    private :: write_restart_cell_int4, write_restart_uv_int4, cell_int4_on_grid
    private :: check_restart_grid, same_real4_attribute, same_int4_attribute
    private :: same_cell_int4_variable, same_uv_int4_variable
+   private :: write_restart_vector_real4, read_restart_vector_real4, check_restart_vector_size
+   private :: apply_restart_structure_state
    !
 contains
    !
@@ -406,14 +416,19 @@ contains
    !
    subroutine apply_restart_process_states()
       !
-      ! Set the states read from a netCDF restart file that initialize_infiltration and
-      ! initialize_urban_drainage set to zero: cumulative rainfall and infiltration (the state of
-      ! the Curve Number method without recovery, cna), the bucket storage (bkt) and the
-      ! cumulative injection of the urban drainage zones. Must be called after these routines.
+      ! Set the states read from a netCDF restart file that initialize_infiltration,
+      ! initialize_urban_drainage and initialize_wavemakers reset: cumulative rainfall and
+      ! infiltration (the state of the Curve Number method without recovery, cna), the bucket
+      ! storage (bkt), the cumulative injection of the urban drainage zones and the filter history
+      ! and spectral phases of the wave makers, and the states of the structures of the drn file
+      ! (initialize_src_structures). Must be called after these routines. SFINCS stops when the
+      ! number of zones, wave maker points, frequencies or structures differs from the model.
       !
       ! Called from: sfincs_initialize (sfincs_lib)
       !
       use sfincs_urban_drainage, only: nr_urban_drainage_zones, urb_zone_cumulative_injection
+      use sfincs_src_structures, only: src_struc_fraction_open, src_struc_breach_width, src_struc_breach_level, &
+                                       src_struc_q_now
       !
       implicit none
       !
@@ -440,18 +455,56 @@ contains
       !
       if (allocated(restart_urb_zone_cumulative_injection)) then
          !
-         if (size(restart_urb_zone_cumulative_injection) /= nr_urban_drainage_zones) then
-            !
-            write(logstr,'(a,i0,a,i0,a)')'Error    : restart file has ', size(restart_urb_zone_cumulative_injection), &
-               ' urban drainage zones, but the model has ', nr_urban_drainage_zones, ' !'
-            call stop_sfincs(trim(logstr), 1)
-            !
-         endif
+         call check_restart_vector_size('urb_zone_cumulative_injection', size(restart_urb_zone_cumulative_injection), nr_urban_drainage_zones)
          !
          urb_zone_cumulative_injection = restart_urb_zone_cumulative_injection
          deallocate(restart_urb_zone_cumulative_injection)
          !
       endif
+      !
+      if (allocated(restart_wavemaker_uvmean)) then
+         !
+         call check_restart_vector_size('wavemaker_uvmean', size(restart_wavemaker_uvmean), size(wavemaker_uvmean))
+         !
+         wavemaker_uvmean = restart_wavemaker_uvmean
+         deallocate(restart_wavemaker_uvmean)
+         !
+      endif
+      !
+      if (allocated(restart_wavemaker_uvtrend)) then
+         !
+         call check_restart_vector_size('wavemaker_uvtrend', size(restart_wavemaker_uvtrend), size(wavemaker_uvtrend))
+         !
+         wavemaker_uvtrend = restart_wavemaker_uvtrend
+         deallocate(restart_wavemaker_uvtrend)
+         !
+      endif
+      !
+      if (allocated(restart_wavemaker_phi_ig)) then
+         !
+         call check_restart_vector_size('wavemaker_phi_ig', size(restart_wavemaker_phi_ig), size(wavemaker_phi_ig))
+         !
+         wavemaker_phi_ig = restart_wavemaker_phi_ig
+         deallocate(restart_wavemaker_phi_ig)
+         !
+      endif
+      !
+      if (allocated(restart_wavemaker_phi_inc)) then
+         !
+         call check_restart_vector_size('wavemaker_phi_inc', size(restart_wavemaker_phi_inc), size(wavemaker_phi_inc))
+         !
+         wavemaker_phi_inc = restart_wavemaker_phi_inc
+         deallocate(restart_wavemaker_phi_inc)
+         !
+      endif
+      !
+      ! Structures of the drn file: gate opening, dike breach and the discharge of the previous
+      ! time step (relaxation)
+      !
+      call apply_restart_structure_state('src_struc_fraction_open', restart_src_struc_fraction_open, src_struc_fraction_open)
+      call apply_restart_structure_state('src_struc_breach_width',  restart_src_struc_breach_width,  src_struc_breach_width)
+      call apply_restart_structure_state('src_struc_breach_level',  restart_src_struc_breach_level,  src_struc_breach_level)
+      call apply_restart_structure_state('src_struc_q_now',         restart_src_struc_q_now,         src_struc_q_now)
       !
    end subroutine apply_restart_process_states
    !
@@ -634,16 +687,17 @@ contains
       !
       ! Called from: set_initial_conditions (sfincs_initial_conditions)
       !
-      use sfincs_ncinput,      only: handle_err
-      use quadtree,            only: quadtree_nr_points
-      use sfincs_infiltration, only: infiltration_method
+      use sfincs_ncinput,        only: handle_err
+      use quadtree,              only: quadtree_nr_points
+      use sfincs_infiltration,   only: infiltration_method
+      use sfincs_src_structures, only: drnfile, dkbfile
       !
       implicit none
       !
       integer          :: ncid
-      integer          :: varid
       integer          :: ikcuv2
       character(len=3) :: infiltration_type
+      logical          :: structures_in_run
       !
       real*4, dimension(:), allocatable :: uv_values
       real*4, dimension(:), allocatable :: cell_values
@@ -857,10 +911,56 @@ contains
       !
       if (use_restart_variable(ncid, 'urb_zone_cumulative_injection', urbfile(1:4) /= 'none')) then
          !
-         allocate(restart_urb_zone_cumulative_injection(restart_dimension_length(ncid, 'nr_urban_drainage_zones')))
-         NF90(nf90_inq_varid(ncid, 'urb_zone_cumulative_injection', varid))
-         NF90(nf90_get_var(ncid, varid, restart_urb_zone_cumulative_injection))
+         call read_restart_vector_real4(ncid, 'urb_zone_cumulative_injection', restart_urb_zone_cumulative_injection)
          !
+      endif
+      !
+      ! Wave makers: filter history of the mean flux and phases of the spectral signal, set in
+      ! apply_restart_process_states after initialize_wavemakers (which checks the sizes)
+      !
+      if (use_restart_variable(ncid, 'wavemaker_uvmean', wavemaker)) then
+         !
+         call read_restart_vector_real4(ncid, 'wavemaker_uvmean', restart_wavemaker_uvmean)
+         !
+      endif
+      !
+      if (use_restart_variable(ncid, 'wavemaker_uvtrend', wavemaker)) then
+         !
+         call read_restart_vector_real4(ncid, 'wavemaker_uvtrend', restart_wavemaker_uvtrend)
+         !
+      endif
+      !
+      if (use_restart_variable(ncid, 'wavemaker_phi_ig', wavemaker .and. wavemaker_spectrum)) then
+         !
+         call read_restart_vector_real4(ncid, 'wavemaker_phi_ig', restart_wavemaker_phi_ig)
+         !
+      endif
+      !
+      if (use_restart_variable(ncid, 'wavemaker_phi_inc', wavemaker .and. wavemaker_spectrum .and. wavemaker_hinc)) then
+         !
+         call read_restart_vector_real4(ncid, 'wavemaker_phi_inc', restart_wavemaker_phi_inc)
+         !
+      endif
+      !
+      ! Structures of the drn and dkb files, set in apply_restart_process_states after
+      ! initialize_src_structures (which checks the number of structures)
+      !
+      structures_in_run = drnfile(1:4) /= 'none' .or. dkbfile(1:4) /= 'none'
+      !
+      if (use_restart_variable(ncid, 'src_struc_fraction_open', structures_in_run)) then
+         call read_restart_vector_real4(ncid, 'src_struc_fraction_open', restart_src_struc_fraction_open)
+      endif
+      !
+      if (use_restart_variable(ncid, 'src_struc_breach_width', structures_in_run)) then
+         call read_restart_vector_real4(ncid, 'src_struc_breach_width', restart_src_struc_breach_width)
+      endif
+      !
+      if (use_restart_variable(ncid, 'src_struc_breach_level', structures_in_run)) then
+         call read_restart_vector_real4(ncid, 'src_struc_breach_level', restart_src_struc_breach_level)
+      endif
+      !
+      if (use_restart_variable(ncid, 'src_struc_q_now', structures_in_run)) then
+         call read_restart_vector_real4(ncid, 'src_struc_q_now', restart_src_struc_q_now)
       endif
       !
       ! Model time and time step at which the file was written
@@ -1044,6 +1144,8 @@ contains
       use sfincs_ncinput,        only: handle_err
       use quadtree,              only: quadtree_nr_points
       use sfincs_urban_drainage, only: nr_urban_drainage_zones, urb_zone_cumulative_injection
+      use sfincs_src_structures, only: nr_src_structures, src_struc_fraction_open, src_struc_breach_width, &
+                                       src_struc_breach_level, src_struc_q_now
       !
       implicit none
       !
@@ -1057,8 +1159,6 @@ contains
       integer       :: ncid
       integer       :: cell_dimid
       integer       :: uv_dimid
-      integer       :: zone_dimid
-      integer       :: varid
       integer       :: ikcuv2
       !
       real*4,    dimension(:), allocatable :: uv_values
@@ -1228,13 +1328,49 @@ contains
       !
       if (nr_urban_drainage_zones > 0) then
          !
-         NF90(nf90_redef(ncid))
-         NF90(nf90_def_dim(ncid, 'nr_urban_drainage_zones', nr_urban_drainage_zones, zone_dimid))
-         NF90(nf90_def_var(ncid, 'urb_zone_cumulative_injection', NF90_FLOAT, (/zone_dimid/), varid))
-         NF90(nf90_put_att(ncid, varid, 'units',     'm3'))
-         NF90(nf90_put_att(ncid, varid, 'long_name', 'cumulative injection of the urban drainage zone'))
-         NF90(nf90_enddef(ncid))
-         NF90(nf90_put_var(ncid, varid, urb_zone_cumulative_injection))
+         call write_restart_vector_real4(ncid, 'nr_urban_drainage_zones', 'urb_zone_cumulative_injection', 'm3', &
+            'cumulative injection of the urban drainage zone', urb_zone_cumulative_injection)
+         !
+      endif
+      !
+      ! Wave makers: filter history of the mean flux and phases of the spectral signal
+      !
+      if (wavemaker) then
+         !
+         call write_restart_vector_real4(ncid, 'nr_wavemaker_points', 'wavemaker_uvmean', 'm2 s-1', &
+            'filtered mean flux at the wave maker points', wavemaker_uvmean)
+         call write_restart_vector_real4(ncid, 'nr_wavemaker_points', 'wavemaker_uvtrend', 'm2 s-1', &
+            'trend of the filtered mean flux at the wave maker points', wavemaker_uvtrend)
+         !
+         if (wavemaker_spectrum .and. allocated(wavemaker_phi_ig)) then
+            !
+            call write_restart_vector_real4(ncid, 'nr_wavemaker_frequencies_ig', 'wavemaker_phi_ig', 'rad', &
+               'phase of the infragravity wave components', wavemaker_phi_ig)
+            !
+         endif
+         !
+         if (wavemaker_spectrum .and. allocated(wavemaker_phi_inc)) then
+            !
+            call write_restart_vector_real4(ncid, 'nr_wavemaker_frequencies_inc', 'wavemaker_phi_inc', 'rad', &
+               'phase of the incident wave components', wavemaker_phi_inc)
+            !
+         endif
+         !
+      endif
+      !
+      ! Structures of the drn and dkb files: gate opening, dike breach and discharge of the
+      ! previous time step (relaxation)
+      !
+      if (nr_src_structures > 0) then
+         !
+         call write_restart_vector_real4(ncid, 'nr_src_structures', 'src_struc_fraction_open', '1', &
+            'open fraction of the gate', src_struc_fraction_open)
+         call write_restart_vector_real4(ncid, 'nr_src_structures', 'src_struc_breach_width', 'm', &
+            'width of the dike breach', src_struc_breach_width)
+         call write_restart_vector_real4(ncid, 'nr_src_structures', 'src_struc_breach_level', 'm', &
+            'crest level of the dike breach', src_struc_breach_level)
+         call write_restart_vector_real4(ncid, 'nr_src_structures', 'src_struc_q_now', 'm3 s-1', &
+            'discharge of the structure in the last time step', src_struc_q_now)
          !
       endif
       !
@@ -1926,5 +2062,135 @@ contains
       endif
       !
    end function same_uv_int4_variable
+   !
+   !
+   subroutine write_restart_vector_real4(ncid, dimension_name, varname, units, long_name, values)
+      !
+      ! Write a one-dimensional variable that is not on the cells or uv points (urban drainage
+      ! zones, wave maker points or frequencies) to a netCDF restart file. The dimension is
+      ! defined when the file does not have it yet.
+      !
+      ! Called from: write_netcdf_restart_file (sfincs_initial_conditions)
+      !
+      use sfincs_ncinput, only: handle_err
+      !
+      implicit none
+      !
+      integer,          intent(in) :: ncid
+      character(len=*), intent(in) :: dimension_name
+      character(len=*), intent(in) :: varname
+      character(len=*), intent(in) :: units
+      character(len=*), intent(in) :: long_name
+      real*4,           intent(in) :: values(:)
+      !
+      integer :: dimid
+      integer :: varid
+      !
+      NF90(nf90_redef(ncid))
+      !
+      if (nf90_inq_dimid(ncid, dimension_name, dimid) /= nf90_noerr) then
+         !
+         NF90(nf90_def_dim(ncid, dimension_name, size(values), dimid))
+         !
+      endif
+      !
+      NF90(nf90_def_var(ncid, varname, NF90_FLOAT, (/dimid/), varid))
+      NF90(nf90_put_att(ncid, varid, 'units',     units))
+      NF90(nf90_put_att(ncid, varid, 'long_name', long_name))
+      NF90(nf90_enddef(ncid))
+      !
+      NF90(nf90_put_var(ncid, varid, values))
+      !
+   end subroutine write_restart_vector_real4
+   !
+   !
+   subroutine read_restart_vector_real4(ncid, varname, values)
+      !
+      ! Read a one-dimensional variable that is not on the cells or uv points from a netCDF
+      ! restart file, with the length of its own dimension.
+      !
+      ! Called from: read_netcdf_restart_file (sfincs_initial_conditions)
+      !
+      use sfincs_ncinput, only: handle_err
+      !
+      implicit none
+      !
+      integer,                           intent(in)  :: ncid
+      character(len=*),                  intent(in)  :: varname
+      real*4, dimension(:), allocatable, intent(out) :: values
+      !
+      integer :: varid
+      integer :: ndims
+      integer :: dimids(1)
+      integer :: length
+      !
+      NF90(nf90_inq_varid(ncid, varname, varid))
+      NF90(nf90_inquire_variable(ncid, varid, ndims = ndims))
+      !
+      if (ndims /= 1) then
+         !
+         call stop_sfincs('Error    : restart file variable ' // varname // ' is not one-dimensional !', 1)
+         !
+      endif
+      !
+      NF90(nf90_inquire_variable(ncid, varid, dimids = dimids))
+      NF90(nf90_inquire_dimension(ncid, dimids(1), len = length))
+      !
+      allocate(values(length))
+      NF90(nf90_get_var(ncid, varid, values))
+      !
+   end subroutine read_restart_vector_real4
+   !
+   !
+   subroutine check_restart_vector_size(varname, file_size, model_size)
+      !
+      ! Stop when a one-dimensional variable of a netCDF restart file has another size than the
+      ! array of the model.
+      !
+      ! Called from: apply_restart_process_states (sfincs_initial_conditions)
+      !
+      implicit none
+      !
+      character(len=*), intent(in) :: varname
+      integer,          intent(in) :: file_size
+      integer,          intent(in) :: model_size
+      !
+      if (file_size /= model_size) then
+         !
+         write(logstr,'(a,a,a,i0,a,i0,a)')'Error    : restart file variable ', varname, ' has ', file_size, &
+            ' values, but the model has ', model_size, ' !'
+         call stop_sfincs(trim(logstr), 1)
+         !
+      endif
+      !
+   end subroutine check_restart_vector_size
+   !
+   !
+   subroutine apply_restart_structure_state(varname, restart_values, model_values)
+      !
+      ! Set a state of the structures of the drn and dkb files from a netCDF restart file. SFINCS
+      ! stops when the model has another number of structures.
+      !
+      ! Called from: apply_restart_process_states (sfincs_initial_conditions)
+      !
+      implicit none
+      !
+      character(len=*),                  intent(in)    :: varname
+      real*4, dimension(:), allocatable, intent(inout) :: restart_values
+      real*4, dimension(:), allocatable, intent(inout) :: model_values
+      !
+      integer :: model_size
+      !
+      if (.not. allocated(restart_values)) return
+      !
+      model_size = 0
+      if (allocated(model_values)) model_size = size(model_values)
+      !
+      call check_restart_vector_size(varname, size(restart_values), model_size)
+      !
+      model_values = restart_values
+      deallocate(restart_values)
+      !
+   end subroutine apply_restart_structure_state
    !
 end module sfincs_initial_conditions
