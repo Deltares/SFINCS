@@ -204,7 +204,8 @@ module sfincs_output
    use sfincs_src_structures,     only: nr_src_structures, src_struc_fraction_open, src_struc_breach_width, &
                                         src_struc_breach_level, src_struc_q_now
    use sfincs_discharges,         only: nr_discharge_points
-   use sfincs_urban_drainage,     only: nr_urban_drainage_zones, urb_zone_cumulative_injection
+   use sfincs_urban_drainage,     only: nr_urban_drainage_zones, urb_zone_cumulative_injection, &
+                                        urban_drainage_cumulative_volume
    use sfincs_initial_conditions, only: write_restart_file
    !
    implicit none
@@ -294,6 +295,10 @@ module sfincs_output
             !
             if (nr_urban_drainage_zones > 0) then
                !$acc update host(urb_zone_cumulative_injection)
+            endif
+            !
+            if (allocated(urban_drainage_cumulative_volume)) then
+               !$acc update host(urban_drainage_cumulative_volume)
             endif
             !
             if (wavemaker) then

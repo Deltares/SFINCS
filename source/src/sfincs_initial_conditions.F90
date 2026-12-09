@@ -109,6 +109,7 @@ module sfincs_initial_conditions
    real*4, dimension(:),   allocatable :: restart_cuminf
    real*4, dimension(:),   allocatable :: restart_bucket_volume
    real*4, dimension(:),   allocatable :: restart_urb_zone_cumulative_injection
+   real*4, dimension(:),   allocatable :: restart_urban_drainage_cumulative_volume
    real*4, dimension(:),   allocatable :: restart_wavemaker_uvmean
    real*4, dimension(:),   allocatable :: restart_wavemaker_uvtrend
    real*4, dimension(:),   allocatable :: restart_wavemaker_phi_ig
@@ -142,7 +143,7 @@ module sfincs_initial_conditions
    private :: check_restart_grid, same_real4_attribute, same_int4_attribute
    private :: same_cell_int4_variable, same_uv_int4_variable
    private :: write_restart_vector_real4, read_restart_vector_real4, check_restart_vector_size
-   private :: apply_restart_structure_state
+   private :: apply_restart_structure_state, reset_restart_input
    !
 contains
    !
@@ -174,6 +175,10 @@ contains
       character*256 :: varname
       !
       netcdf_restart = .false.
+      !
+      ! Clear what a previous initialization (BMI) may have left from its restart file
+      !
+      call reset_restart_input()
       !
       allocate(inizs(np))
       allocate(inizs4(np))
@@ -426,7 +431,8 @@ contains
       !
       ! Called from: sfincs_initialize (sfincs_lib)
       !
-      use sfincs_urban_drainage, only: nr_urban_drainage_zones, urb_zone_cumulative_injection
+      use sfincs_urban_drainage, only: nr_urban_drainage_zones, urb_zone_cumulative_injection, &
+                                       urban_drainage_cumulative_volume
       use sfincs_src_structures, only: src_struc_fraction_open, src_struc_breach_width, src_struc_breach_level, &
                                        src_struc_q_now
       !
@@ -459,6 +465,16 @@ contains
          !
          urb_zone_cumulative_injection = restart_urb_zone_cumulative_injection
          deallocate(restart_urb_zone_cumulative_injection)
+         !
+      endif
+      !
+      if (allocated(restart_urban_drainage_cumulative_volume)) then
+         !
+         if (allocated(urban_drainage_cumulative_volume)) then
+            urban_drainage_cumulative_volume = restart_urban_drainage_cumulative_volume
+         endif
+         !
+         deallocate(restart_urban_drainage_cumulative_volume)
          !
       endif
       !
@@ -915,6 +931,13 @@ contains
          !
       endif
       !
+      if (use_restart_variable(ncid, 'urban_drainage_cumulative_volume', urbfile(1:4) /= 'none')) then
+         !
+         allocate(restart_urban_drainage_cumulative_volume(np))
+         call read_restart_cell_real4(ncid, 'urban_drainage_cumulative_volume', restart_urban_drainage_cumulative_volume)
+         !
+      endif
+      !
       ! Wave makers: filter history of the mean flux and phases of the spectral signal, set in
       ! apply_restart_process_states after initialize_wavemakers (which checks the sizes)
       !
@@ -1143,7 +1166,8 @@ contains
       use sfincs_date
       use sfincs_ncinput,        only: handle_err
       use quadtree,              only: quadtree_nr_points
-      use sfincs_urban_drainage, only: nr_urban_drainage_zones, urb_zone_cumulative_injection
+      use sfincs_urban_drainage, only: nr_urban_drainage_zones, urb_zone_cumulative_injection, &
+                                       urban_drainage_cumulative_volume
       use sfincs_src_structures, only: nr_src_structures, src_struc_fraction_open, src_struc_breach_width, &
                                        src_struc_breach_level, src_struc_q_now
       !
@@ -1324,12 +1348,20 @@ contains
          !
       endif
       !
-      ! Cumulative injection of the urban drainage zones
+      ! Cumulative injection of the urban drainage zones and cumulative drained volume per cell
+      ! (output)
       !
       if (nr_urban_drainage_zones > 0) then
          !
          call write_restart_vector_real4(ncid, 'nr_urban_drainage_zones', 'urb_zone_cumulative_injection', 'm3', &
             'cumulative injection of the urban drainage zone', urb_zone_cumulative_injection)
+         !
+      endif
+      !
+      if (allocated(urban_drainage_cumulative_volume)) then
+         !
+         call write_restart_cell_real4(ncid, cell_dimid, 'urban_drainage_cumulative_volume', 'm3', &
+            'cumulative urban drainage volume', urban_drainage_cumulative_volume)
          !
       endif
       !
@@ -2192,5 +2224,41 @@ contains
       deallocate(restart_values)
       !
    end subroutine apply_restart_structure_state
+   !
+   !
+   subroutine reset_restart_input()
+      !
+      ! Clear the states and times of a netCDF restart file that a previous initialization (BMI)
+      ! read but did not apply, so that a run without a netCDF restart file does not use them.
+      !
+      ! Called from: set_initial_conditions (sfincs_initial_conditions)
+      !
+      implicit none
+      !
+      restart_time_read       = .false.
+      restart_meteo_time_read = .false.
+      !
+      if (allocated(restart_uv))                               deallocate(restart_uv)
+      if (allocated(restart_z_volume))                         deallocate(restart_z_volume)
+      if (allocated(restart_storage_volume))                   deallocate(restart_storage_volume)
+      if (allocated(restart_zs0))                              deallocate(restart_zs0)
+      if (allocated(restart_zsderv))                           deallocate(restart_zsderv)
+      if (allocated(restart_z_wetfrac))                        deallocate(restart_z_wetfrac)
+      if (allocated(restart_zsm))                              deallocate(restart_zsm)
+      if (allocated(restart_cumprcp))                          deallocate(restart_cumprcp)
+      if (allocated(restart_cuminf))                           deallocate(restart_cuminf)
+      if (allocated(restart_bucket_volume))                    deallocate(restart_bucket_volume)
+      if (allocated(restart_urb_zone_cumulative_injection))    deallocate(restart_urb_zone_cumulative_injection)
+      if (allocated(restart_urban_drainage_cumulative_volume)) deallocate(restart_urban_drainage_cumulative_volume)
+      if (allocated(restart_wavemaker_uvmean))                 deallocate(restart_wavemaker_uvmean)
+      if (allocated(restart_wavemaker_uvtrend))                deallocate(restart_wavemaker_uvtrend)
+      if (allocated(restart_wavemaker_phi_ig))                 deallocate(restart_wavemaker_phi_ig)
+      if (allocated(restart_wavemaker_phi_inc))                deallocate(restart_wavemaker_phi_inc)
+      if (allocated(restart_src_struc_fraction_open))          deallocate(restart_src_struc_fraction_open)
+      if (allocated(restart_src_struc_breach_width))           deallocate(restart_src_struc_breach_width)
+      if (allocated(restart_src_struc_breach_level))           deallocate(restart_src_struc_breach_level)
+      if (allocated(restart_src_struc_q_now))                  deallocate(restart_src_struc_q_now)
+      !
+   end subroutine reset_restart_input
    !
 end module sfincs_initial_conditions
