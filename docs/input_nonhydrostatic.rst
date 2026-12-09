@@ -104,6 +104,12 @@ Validation
 The solver has been tested on benchmark problems of the US National Tsunami Hazard Mitigation Program (NTHMP), with the default settings of this page.
 The error is the root-mean-square difference with the laboratory measurements, divided by the range of the measured signal.
 
+.. figure:: ./figures/nonhydrostatic_nthmp_validation.png
+   :width: 800px
+   :align: center
+
+   NTHMP benchmarks BP04 and BP05, hydrostatic (grey) and non-hydrostatic (blue) runs against the laboratory measurements (black). (a) Maximum runup of solitary waves on a plane beach. (b) Surface profiles of a breaking solitary wave (H/d = 0.30) at four instants, with the error of each run. (c) Mean error at seven gauges for a solitary wave on a composite beach with a vertical wall, for three wave heights. (d-f) Water level at gauge G6 for the three wave heights: the incident wave and its reflection from the wall. In the hydrostatic runs the waves steepen into bores that arrive too early; with the correction they keep their shape and timing.
+
 .. list-table::
    :header-rows: 1
    :widths: 35 65
