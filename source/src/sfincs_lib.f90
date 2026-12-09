@@ -141,8 +141,8 @@ module sfincs_lib
    !
    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
    !
-   build_revision = "$Rev: v2.5.1beta Hautacam+"
-   build_date     = "$Date: 2026-11-27"
+   build_revision = "$Rev: v2.5.1beta Hautacam+main"
+   build_date     = "$Date: 2026-12-04"
    !
    call write_startup_log()
    !
