@@ -317,6 +317,60 @@ More parameters for model input (only for advanced users)
 	  :default:		0
 	  :min:			0
 	  :max:			1
+	nonhydrostatic - added from SFINCS v2.5.1 onwards, replaces 'nonh'
+	  :description:		Turn on the non-hydrostatic pressure correction, for waves that are short compared with the water depth, such as landslide-generated waves and solitary waves on a beach. See 'User manual - Non-hydrostatic'.
+	  :units:		logical
+	  :default:		0
+	  :min:			0
+	  :max:			1
+	nonh_tol - added from SFINCS v2.5.1 onwards, replaces 'nh_tol' (default was 0.001)
+	  :description:		Convergence tolerance of the conjugate-gradient solver of the non-hydrostatic pressure (scaled residual norm).
+	  :units:		-
+	  :default:		0.01 - updated from SFINCS v2.5.1 onwards
+	  :min:			-
+	  :max:			-
+	nonh_itermax - added from SFINCS v2.5.1 onwards, replaces 'nh_itermax'
+	  :description:		Maximum number of iterations of the solver of the non-hydrostatic pressure per time step.
+	  :units:		-
+	  :default:		100
+	  :min:			1
+	  :max:			-
+	nonh_tstop - added from SFINCS v2.5.1 onwards, replaces 'nh_tstop'
+	  :description:		Time in seconds after tstart after which the non-hydrostatic correction is no longer applied. With the default (-999) it is applied during the whole simulation.
+	  :units:		s
+	  :default:		-999.0
+	  :min:			-
+	  :max:			-
+	nonh_fnudge - added from SFINCS v2.5.1 onwards, replaces 'nh_fnudge' (default was 0.9)
+	  :description:		Fraction of the non-hydrostatic correction that is applied to the velocities and fluxes (1 = full correction).
+	  :units:		-
+	  :default:		1.0 - updated from SFINCS v2.5.1 onwards
+	  :min:			0.0
+	  :max:			1.0
+	nonh_pade_beta - added from SFINCS v2.5.1 onwards
+	  :description:		Coefficient beta of the dispersion correction in the non-hydrostatic pressure equation. With 0.04 the linear wave speed is within about 3 % of the exact value up to kh = 6. 0 gives the [0/2] Pade approximant of the exact dispersion relation, 1/15 the [2/2] approximant.
+	  :units:		-
+	  :default:		0.04
+	  :min:			0.0
+	  :max:			0.0667
+	nonh_filter - added from SFINCS v2.5.1 onwards
+	  :description:		Weight of a filter that removes grid-scale (2 dx) oscillations from the non-hydrostatic pressure after each solve; 0 = no filter.
+	  :units:		-
+	  :default:		0.5
+	  :min:			0.0
+	  :max:			1.0
+	nonh_brfr - added from SFINCS v2.5.1 onwards
+	  :description:		Breaking criterion: the non-hydrostatic pressure is switched off in a cell where the Froude number abs(U)/sqrt(g*D) exceeds nonh_brfr, and switched on again when it has dropped below 0.3 * nonh_brfr; 0 = no breaking.
+	  :units:		-
+	  :default:		0.5
+	  :min:			0.0
+	  :max:			-
+	nonh_treform - added from SFINCS v2.5.1 onwards
+	  :description:		Time over which the non-hydrostatic pressure comes back after breaking; 0 = at once.
+	  :units:		s
+	  :default:		1.0
+	  :min:			0.0
+	  :max:			-
 	structure_relax
 	  :description:		Relaxation time constant for drainage structure discharges: the discharge follows the structure formula with a first-order lag of about structure_relax seconds (alpha = dt / (structure_relax + dt)). 0 disables the relaxation.
 	  :units:		s

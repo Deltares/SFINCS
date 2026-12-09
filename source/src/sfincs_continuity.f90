@@ -742,6 +742,17 @@ contains
                !
             endif
             !
+            ! Effective bed for subgrid models with non-hydrostatics: zb = zs - V/A, the bed
+            ! consistent with the volume that continuity conserves (the subgrid tables give no
+            ! single bed level per cell). The non-hydrostatic solver takes the depth and the
+            ! bed-slope term from this zb every time step, so both follow the water level.
+            !
+            if (zb_effective) then
+               !
+               zb(nm) = zs(nm) - max(z_volume(nm) / a, 0.0)
+               !
+            endif
+            !
             if (wiggle_suppression .and. wiggle_detect) then
                !
                zsderv(nm) = zs(nm) - 2 * zs11 + zs00

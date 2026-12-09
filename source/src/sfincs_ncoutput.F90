@@ -1971,6 +1971,8 @@ contains
    ! Called from: ncoutput_his_init (sfincs_ncoutput), ncoutput_map_init (sfincs_ncoutput)
    !
    use sfincs_data
+   use sfincs_nonhydrostatic, only: nonh_fnudge, nonh_tstop, nonh_tol, nonh_itermax, nonh_filter, &
+                                    nonh_brfr, nonh_treform, nonh_pade_beta
    use sfincs_src_structures, only: drnfile
    use sfincs_discharges,     only: srcfile, disfile, netsrcdisfile
    !
@@ -2088,11 +2090,15 @@ contains
         NF90(nf90_put_att(ncid, varid, 'factor_pres',factor_pres))
         NF90(nf90_put_att(ncid, varid, 'factor_prcp',factor_prcp))
         NF90(nf90_put_att(ncid, varid, 'factor_spw_size',factor_spw_size))
-        NF90(nf90_put_att(ncid, varid, 'nonh',logical2int(nonhydrostatic)))
-        NF90(nf90_put_att(ncid, varid, 'nh_fnudge',nh_fnudge))
-        NF90(nf90_put_att(ncid, varid, 'nh_tstop',nh_tstop))
-        NF90(nf90_put_att(ncid, varid, 'nh_tol',nh_tol))
-        NF90(nf90_put_att(ncid, varid, 'nh_itermax',nh_itermax))
+        NF90(nf90_put_att(ncid, varid, 'nonhydrostatic',logical2int(nonhydrostatic)))
+        NF90(nf90_put_att(ncid, varid, 'nonh_fnudge',nonh_fnudge))
+        NF90(nf90_put_att(ncid, varid, 'nonh_tstop',nonh_tstop))
+        NF90(nf90_put_att(ncid, varid, 'nonh_tol',nonh_tol))
+        NF90(nf90_put_att(ncid, varid, 'nonh_itermax',nonh_itermax))
+        NF90(nf90_put_att(ncid, varid, 'nonh_filter',nonh_filter))
+        NF90(nf90_put_att(ncid, varid, 'nonh_brfr',nonh_brfr))
+        NF90(nf90_put_att(ncid, varid, 'nonh_treform',nonh_treform))
+        NF90(nf90_put_att(ncid, varid, 'nonh_pade_beta',nonh_pade_beta))
         !
         ! Domain
         !
