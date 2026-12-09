@@ -89,6 +89,7 @@ libsfincs_la_SOURCES = \
 	sfincs_infiltration.f90 \
 	sfincs_continuity.f90 \
 	sfincs_domain.f90 \
+	sfincs_bed_update.f90 \
 	sfincs_structures.f90 \
 	sfincs_obspoints.f90 \
 	sfincs_runup_gauges.f90 \
