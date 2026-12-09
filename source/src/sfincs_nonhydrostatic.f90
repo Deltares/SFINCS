@@ -194,26 +194,26 @@ module sfincs_nonhydrostatic
    real*4, dimension(:),   allocatable  :: pnh        ! non-hydrostatic bed pressure   (nrows)
    real*4, dimension(:),   allocatable  :: ws         ! depth-mean vertical velocity   (nrows)
    !
-   real*4,  dimension(:), allocatable   :: Dnm        ! layer depth per row            (nrows)
+   real*4,  dimension(:), allocatable   :: dnm        ! layer depth per row            (nrows)
    !
    real*4,  dimension(:), allocatable   :: nh_dvert   ! vertical-accel diagonal term   (nrows)
    real*4,  dimension(:), allocatable   :: nh_brfac   ! breaking STATE 1=full nonh .. 0=hydrostatic (nrows; hysteresis memory)
    real*4,  dimension(:), allocatable   :: nh_bract   ! breaking ACTIVITY used by the pressure operator (nrows; = nh_brfac)
    !
    integer, dimension(:), allocatable   :: nh_faceuv  ! full uv index of each nh face  (nhuv)
-   integer, dimension(:), allocatable   :: nh_faceL   ! row index of left/bottom cell  (nhuv, 0 = boundary)
-   integer, dimension(:), allocatable   :: nh_faceR   ! row index of right/top cell    (nhuv, 0 = boundary)
+   integer, dimension(:), allocatable   :: nh_facel   ! row index of left/bottom cell  (nhuv, 0 = boundary)
+   integer, dimension(:), allocatable   :: nh_facer   ! row index of right/top cell    (nhuv, 0 = boundary)
    real*4,  dimension(:), allocatable   :: nh_cf      ! 0.5/dx static gradient weight  (nhuv)
-   real*4,  dimension(:), allocatable   :: nh_cR      ! gradient coeff of p(R) per face(nhuv)
-   real*4,  dimension(:), allocatable   :: nh_cL      ! gradient coeff of p(L) per face(nhuv)
+   real*4,  dimension(:), allocatable   :: nh_cr      ! gradient coeff of p(R) per face(nhuv)
+   real*4,  dimension(:), allocatable   :: nh_cl      ! gradient coeff of p(L) per face(nhuv)
    real*4,  dimension(:), allocatable   :: nh_hu      ! water depth at face this step  (nhuv)
    !
    ! Per-row incident-face map. For each row, the (up to 4) non-hydrostatic faces
    ! touching it, and implicitly which side the row is on:
-   !   slot 1 = left  face -> row is the R-cell -> use nh_cR ; "other" cell = nh_faceL
-   !   slot 2 = right face -> row is the L-cell -> use nh_cL ; "other" cell = nh_faceR
-   !   slot 3 = below face -> row is the R-cell -> use nh_cR ; "other" cell = nh_faceL
-   !   slot 4 = above face -> row is the L-cell -> use nh_cL ; "other" cell = nh_faceR
+   !   slot 1 = left  face -> row is the R-cell -> use nh_cr ; "other" cell = nh_facel
+   !   slot 2 = right face -> row is the L-cell -> use nh_cl ; "other" cell = nh_facer
+   !   slot 3 = below face -> row is the R-cell -> use nh_cr ; "other" cell = nh_facel
+   !   slot 4 = above face -> row is the L-cell -> use nh_cl ; "other" cell = nh_facer
    ! 0 = no face on that side.
    !
    integer, dimension(:,:), allocatable :: nh_cellface  ! (4, nrows)
@@ -288,7 +288,7 @@ contains
       !
       allocate(pnh(nrows))
       allocate(ws(nrows))
-      allocate(Dnm(nrows))
+      allocate(dnm(nrows))
       allocate(nm_index_of_row(nrows))
       allocate(nh_dvert(nrows))
       allocate(nh_brfac(nrows))
@@ -296,7 +296,7 @@ contains
       !
       pnh      = 0.0
       ws       = 0.0
-      Dnm      = 0.0
+      dnm      = 0.0
       nh_dvert = 0.0
       nh_brfac = 1.0
       nh_bract = 1.0
@@ -355,18 +355,18 @@ contains
       ! Face arrays
       !
       allocate(nh_faceuv(nhuv))
-      allocate(nh_faceL(nhuv))
-      allocate(nh_faceR(nhuv))
+      allocate(nh_facel(nhuv))
+      allocate(nh_facer(nhuv))
       allocate(nh_cf(nhuv))
-      allocate(nh_cR(nhuv))
-      allocate(nh_cL(nhuv))
+      allocate(nh_cr(nhuv))
+      allocate(nh_cl(nhuv))
       allocate(nh_hu(nhuv))
       nh_faceuv = 0
-      nh_faceL  = 0
-      nh_faceR  = 0
+      nh_facel  = 0
+      nh_facer  = 0
       nh_cf     = 0.0
-      nh_cR     = 0.0
-      nh_cL     = 0.0
+      nh_cr     = 0.0
+      nh_cl     = 0.0
       nh_hu     = 0.0
       !
       ! Static per-face data. nh_cf = 0.5 / dx is the (depth-averaged) gradient
@@ -383,8 +383,8 @@ contains
          !
          inhuv         = uv_index_of_nhuv(ip)
          nh_faceuv(ip) = inhuv
-         nh_faceL(ip)  = row_index_of_nm(uv_index_z_nm(inhuv))
-         nh_faceR(ip)  = row_index_of_nm(uv_index_z_nmu(inhuv))
+         nh_facel(ip)  = row_index_of_nm(uv_index_z_nm(inhuv))
+         nh_facer(ip)  = row_index_of_nm(uv_index_z_nmu(inhuv))
          !
          if (uv_flags_dir(inhuv) == 0) then
             !
@@ -416,8 +416,8 @@ contains
       do ip = 1, nhuv
          !
          inhuv = nh_faceuv(ip)
-         rl    = nh_faceL(ip)
-         rr    = nh_faceR(ip)
+         rl    = nh_facel(ip)
+         rr    = nh_facer(ip)
          !
          if (uv_flags_dir(inhuv) == 0) then
             !
@@ -434,7 +434,7 @@ contains
       enddo
       !
       ! Static 5-point neighbour map: neighbour row of each row through its (up to 4)
-      ! incident nonh faces. nh_faceL/R are 0 on a domain/open-boundary side ->
+      ! incident nonh faces. nh_facel/R are 0 on a domain/open-boundary side ->
       ! neighbour 0 -> ghost element.
       !
       allocate(nh_nbw(nrows))
@@ -446,19 +446,19 @@ contains
          !
          nh_nbw(i) = 0
          f         = nh_cellface(1, i)
-         if (f > 0) nh_nbw(i) = nh_faceL(f)
+         if (f > 0) nh_nbw(i) = nh_facel(f)
          !
          nh_nbe(i) = 0
          f         = nh_cellface(2, i)
-         if (f > 0) nh_nbe(i) = nh_faceR(f)
+         if (f > 0) nh_nbe(i) = nh_facer(f)
          !
          nh_nbs(i) = 0
          f         = nh_cellface(3, i)
-         if (f > 0) nh_nbs(i) = nh_faceL(f)
+         if (f > 0) nh_nbs(i) = nh_facel(f)
          !
          nh_nbn(i) = 0
          f         = nh_cellface(4, i)
-         if (f > 0) nh_nbn(i) = nh_faceR(f)
+         if (f > 0) nh_nbn(i) = nh_facer(f)
          !
       enddo
       !
@@ -513,10 +513,10 @@ contains
       !$acc enter data copyin( nh_nbw, nh_nbe, nh_nbs, nh_nbn, &
       !$acc                    nh_aw, nh_ae, nh_as, nh_an, nh_scl, nh_sclo, &
       !$acc                    nh_y, nh_r, nh_p, nh_s, nh_w, nh_b, &
-      !$acc                    pnh, ws, Dnm, nm_index_of_row, &
+      !$acc                    pnh, ws, dnm, nm_index_of_row, &
       !$acc                    nh_dvert, nh_brfac, nh_bract, &
-      !$acc                    nh_faceuv, nh_faceL, nh_faceR, nh_cellface, &
-      !$acc                    nh_cf, nh_cR, nh_cL, nh_hu )
+      !$acc                    nh_faceuv, nh_facel, nh_facer, nh_cellface, &
+      !$acc                    nh_cf, nh_cr, nh_cl, nh_hu )
       !
       write(logstr,'(a,i0,a,i0,a)')'Non-hydrostatic solver (assembled-stencil CG): ', nrows, ' cells, ', nhuv, ' faces'
       call write_log(logstr, 0)
@@ -551,8 +551,8 @@ contains
       real*4    :: dt
       !
       integer   :: i, ip, ipuv, nm, nmu, iuvl, iuvr, j, f, iter, cnt
-      real*4    :: dtrho, kbfac, pdf, ta, hu, Dnm1, Dnmu, abf, tf, dval, sq, braw, accv, sumn, brrec, act
-      real*4    :: qr, ql, dzdt, gf, pL, pR, unh
+      real*4    :: dtrho, kbfac, pdf, ta, hu, dnm1, dnmu, abf, tf, dval, sq, braw, accv, sumn, brrec, act
+      real*4    :: qr, ql, dzdt, gf, pl, pr, unh
       real*4    :: alpha, beta
       real*8    :: gam8, del8, bn8, gamold8, alpha8, beta8, pap8, bnorm8
       logical   :: bndok
@@ -580,8 +580,8 @@ contains
       do i = 1, nrows
          !
          nm          = nm_index_of_row(i)
-         Dnm(i)      = max(zs(nm) - zb(nm), huthresh_nh)
-         nh_dvert(i) = kbfac * dt / (rhow * Dnm(i))
+         dnm(i)      = max(zs(nm) - zb(nm), huthresh_nh)
+         nh_dvert(i) = kbfac * dt / (rhow * dnm(i))
          !
       enddo
       !$omp end parallel do
@@ -624,7 +624,7 @@ contains
                !
             endif
             !
-            dzdt = sqrt(dzdt) / sqrt(g * Dnm(i))              ! Fr = |U| / sqrt(g D)
+            dzdt = sqrt(dzdt) / sqrt(g * dnm(i))              ! Fr = |U| / sqrt(g D)
             !
             if (nh_brfac(i) >= 1.0) then                      ! was not breaking
                !
@@ -675,15 +675,15 @@ contains
       ! 2) Per-face gradient coefficients (wet/dry, layer term abf, conveyance depth).
       !
       !$acc parallel loop default(present)
-      !$omp parallel do schedule ( static ) private ( ip, ipuv, nm, nmu, hu, Dnm1, Dnmu, abf, bndok )
+      !$omp parallel do schedule ( static ) private ( ip, ipuv, nm, nmu, hu, dnm1, dnmu, abf, bndok )
       do ip = 1, nhuv
          !
          ipuv = nh_faceuv(ip)
          nm   = uv_index_z_nm(ipuv)
          nmu  = uv_index_z_nmu(ipuv)
          !
-         nh_cR(ip) = 0.0
-         nh_cL(ip) = 0.0
+         nh_cr(ip) = 0.0
+         nh_cl(ip) = 0.0
          nh_hu(ip) = 0.0
          !
          ! Open (kcs 2/3) boundary faces are skipped (handled hydrostatically);
@@ -699,12 +699,12 @@ contains
                !
                if (hu > huthresh_nh) then
                   !
-                  Dnm1 = max(zs(nm)  - zb(nm),  huthresh_nh)
-                  Dnmu = max(zs(nmu) - zb(nmu), huthresh_nh)
-                  abf  = ( (zs(nmu) + zb(nmu)) - (zs(nm) + zb(nm)) ) / (Dnm1 + Dnmu)
+                  dnm1 = max(zs(nm)  - zb(nm),  huthresh_nh)
+                  dnmu = max(zs(nmu) - zb(nmu), huthresh_nh)
+                  abf  = ( (zs(nmu) + zb(nmu)) - (zs(nm) + zb(nm)) ) / (dnm1 + dnmu)
                   !
-                  nh_cR(ip) = nh_cf(ip) * (1.0 + abf)
-                  nh_cL(ip) = nh_cf(ip) * (abf - 1.0)
+                  nh_cr(ip) = nh_cf(ip) * (1.0 + abf)
+                  nh_cl(ip) = nh_cf(ip) * (abf - 1.0)
                   !
                   ! Conveyance depth q/uv keeps the corrected q and uv consistent. The momentum
                   ! routine can leave a face with a velocity but no flux (or the reverse), for
@@ -761,10 +761,10 @@ contains
          if (f > 0) then
             !
             tf       = dtrho * nh_hu(f)
-            ta       = tf * nh_cR(f) * nh_cL(f)
+            ta       = tf * nh_cr(f) * nh_cl(f)
             nh_aw(i) = ta * pdf
-            dval     = dval + tf * nh_cR(f)**2 - (pdf - 1.0) * ta
-            braw     = braw + nh_cR(f) * nh_hu(f) * uv(nh_faceuv(f))
+            dval     = dval + tf * nh_cr(f)**2 - (pdf - 1.0) * ta
+            braw     = braw + nh_cr(f) * nh_hu(f) * uv(nh_faceuv(f))
             !
          else
             !
@@ -777,10 +777,10 @@ contains
          if (f > 0) then
             !
             tf       = dtrho * nh_hu(f)
-            ta       = tf * nh_cL(f) * nh_cR(f)
+            ta       = tf * nh_cl(f) * nh_cr(f)
             nh_ae(i) = ta * pdf
-            dval     = dval + tf * nh_cL(f)**2 - (pdf - 1.0) * ta
-            braw     = braw + nh_cL(f) * nh_hu(f) * uv(nh_faceuv(f))
+            dval     = dval + tf * nh_cl(f)**2 - (pdf - 1.0) * ta
+            braw     = braw + nh_cl(f) * nh_hu(f) * uv(nh_faceuv(f))
             !
          else
             !
@@ -793,10 +793,10 @@ contains
          if (f > 0) then
             !
             tf       = dtrho * nh_hu(f)
-            ta       = tf * nh_cR(f) * nh_cL(f)
+            ta       = tf * nh_cr(f) * nh_cl(f)
             nh_as(i) = ta * pdf
-            dval     = dval + tf * nh_cR(f)**2 - (pdf - 1.0) * ta
-            braw     = braw + nh_cR(f) * nh_hu(f) * uv(nh_faceuv(f))
+            dval     = dval + tf * nh_cr(f)**2 - (pdf - 1.0) * ta
+            braw     = braw + nh_cr(f) * nh_hu(f) * uv(nh_faceuv(f))
             !
          else
             !
@@ -809,10 +809,10 @@ contains
          if (f > 0) then
             !
             tf       = dtrho * nh_hu(f)
-            ta       = tf * nh_cL(f) * nh_cR(f)
+            ta       = tf * nh_cl(f) * nh_cr(f)
             nh_an(i) = ta * pdf
-            dval     = dval + tf * nh_cL(f)**2 - (pdf - 1.0) * ta
-            braw     = braw + nh_cL(f) * nh_hu(f) * uv(nh_faceuv(f))
+            dval     = dval + tf * nh_cl(f)**2 - (pdf - 1.0) * ta
+            braw     = braw + nh_cl(f) * nh_hu(f) * uv(nh_faceuv(f))
             !
          else
             !
@@ -820,7 +820,7 @@ contains
             !
          endif
          !
-         sq        = sqrt(dval)       ! dval >= dvert > 0 always (Dnm capped)
+         sq        = sqrt(dval)       ! dval >= dvert > 0 always (dnm capped)
          nh_scl(i) = 1.0 / sq
          !
          ! Breaking activity act in [0,1]: act = 1 full nonh; act = 0 holds pnh = 0
@@ -1042,16 +1042,16 @@ contains
       !    Each face writes only its own uv/q point -> race-free.
       !
       !$acc parallel loop default(present)
-      !$omp parallel do schedule ( static ) private ( ip, ipuv, pL, pR, gf, unh )
+      !$omp parallel do schedule ( static ) private ( ip, ipuv, pl, pr, gf, unh )
       do ip = 1, nhuv
          !
-         if (nh_cR(ip) == 0.0 .and. nh_cL(ip) == 0.0) cycle
+         if (nh_cr(ip) == 0.0 .and. nh_cl(ip) == 0.0) cycle
          ipuv = nh_faceuv(ip)
-         pR = 0.0
-         pL = 0.0
-         if (nh_faceR(ip) > 0) pR = pnh(nh_faceR(ip))
-         if (nh_faceL(ip) > 0) pL = pnh(nh_faceL(ip))
-         gf       = nh_cR(ip) * pR + nh_cL(ip) * pL
+         pr = 0.0
+         pl = 0.0
+         if (nh_facer(ip) > 0) pr = pnh(nh_facer(ip))
+         if (nh_facel(ip) > 0) pl = pnh(nh_facel(ip))
+         gf       = nh_cr(ip) * pr + nh_cl(ip) * pl
          unh      = - dtrho * gf
          uv(ipuv) = (1.0 - nonh_fnudge) * uv(ipuv) + nonh_fnudge * (uv(ipuv) + unh)
          q(ipuv)  = (1.0 - nonh_fnudge) * q(ipuv) + nonh_fnudge * (q(ipuv) + nh_hu(ip) * unh)
@@ -1099,13 +1099,13 @@ contains
          !
          accv = 0.0
          f = nh_cellface(1, i)
-         if (f > 0) accv = accv + nh_cR(f) * nh_hu(f) * uv(nh_faceuv(f))
+         if (f > 0) accv = accv + nh_cr(f) * nh_hu(f) * uv(nh_faceuv(f))
          f = nh_cellface(2, i)
-         if (f > 0) accv = accv + nh_cL(f) * nh_hu(f) * uv(nh_faceuv(f))
+         if (f > 0) accv = accv + nh_cl(f) * nh_hu(f) * uv(nh_faceuv(f))
          f = nh_cellface(3, i)
-         if (f > 0) accv = accv + nh_cR(f) * nh_hu(f) * uv(nh_faceuv(f))
+         if (f > 0) accv = accv + nh_cr(f) * nh_hu(f) * uv(nh_faceuv(f))
          f = nh_cellface(4, i)
-         if (f > 0) accv = accv + nh_cL(f) * nh_hu(f) * uv(nh_faceuv(f))
+         if (f > 0) accv = accv + nh_cl(f) * nh_hu(f) * uv(nh_faceuv(f))
          ws(i) = accv - nh_r(i) / nh_scl(i)
          !
       enddo

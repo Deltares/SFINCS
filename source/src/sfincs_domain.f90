@@ -1867,8 +1867,8 @@ contains
       ! in the grid file, so use the effective bed implied by the subgrid tables at full
       ! wetness, zb = z_zmax - z_volmax / area: the cell-mean bed. From the first time step
       ! onward continuity maintains the water-level-dependent effective bed
-      ! zb = zs - z_volume / area (zb_effective). The non-hydrostatic initialization freezes
-      ! its bed slopes from the cell-mean bed computed here.
+      ! zb = zs - z_volume / area (zb_effective). The non-hydrostatic solver takes the depth
+      ! and the bed-slope term from the current zb every time step.
       !
       if (nonhydrostatic) then
          !
