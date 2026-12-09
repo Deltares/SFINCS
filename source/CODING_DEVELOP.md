@@ -61,7 +61,6 @@ Forcing and processes:
 | `sfincs_wavemaker.f90` | Wave makers along polylines. |
 | `sfincs_wave_enhanced_roughness.f90` | Wave-enhanced bed roughness. |
 | `sfincs_snapwave.f90` | Coupling with the SnapWave wave solver (`snapwave/`). |
-| `sfincs_advection_diffusion.f90` | Tracer advection and diffusion (experimental). |
 
 Output and utilities:
 
