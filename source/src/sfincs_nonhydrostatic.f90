@@ -97,8 +97,8 @@ module sfincs_nonhydrostatic
    ! strict Keller box has X/4 instead), beta = 1/15 the [2/2] approximant
    ! (1 + X/15)/(1 + 2X/5): c(k) within 1 % of Airy to kh ~ 3 and 5 % to kh ~ 6,
    ! no cutoff, group velocity -> sqrt(g h / 6) for kh -> inf. The default is
-   ! beta = 0.04 (nonh_pade_beta; NTHMP test bed sfincs03: BP04-BP06 solitary
-   ! waves and the LS1/LS2 landslides).
+   ! beta = 0.04 (nonh_pade_beta), chosen on the NTHMP benchmarks: the solitary
+   ! waves of BP04 to BP06 and the LS1/LS2 landslides.
    ! In the discrete operator this is the diagonal with the Keller-box factor
    ! 3/4 and the face products of G^T diag(hu) G weighted by 1 + 3 beta: the
    ! extra part, (3/4) beta (dt/rho) G^T diag(hu) G, is a weighted graph
