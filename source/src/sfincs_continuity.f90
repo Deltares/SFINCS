@@ -742,6 +742,17 @@ contains
                !
             endif
             !
+            ! Effective bed for subgrid models with non-hydrostatics: zb = zs - V/A, the bed
+            ! consistent with the volume that continuity conserves (the bed level in the grid
+            ! file is not a valid conveyance bed). Bed slopes elsewhere stay frozen at their
+            ! initialization values.
+            !
+            if (zb_effective) then
+               !
+               zb(nm) = zs(nm) - max(z_volume(nm) / a, 0.0)
+               !
+            endif
+            !
             if (wiggle_suppression .and. wiggle_detect) then
                !
                zsderv(nm) = zs(nm) - 2 * zs11 + zs00
