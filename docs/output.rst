@@ -1,24 +1,24 @@
 Output messages
-=====
+===============
 
 Interpreting the information on the screen
------
+------------------------------------------
 
 When running SFINCS, some information will be written to the screen, and the same information is written to the log file 'sfincs.log' in the model folder.
 This consists of what version was run, the input files that were read, the number of active points, and an overview of which processes are turned on.
-After '---------- Starting simulation -----------' appears the initialisation phase is finished.
+After '---------- Starting simulation -----------' appears, the initialisation phase is finished.
 
 Once '0% complete,       - s remaining ...' appears, the model has actually started computing.
-The following times the percentual progress % is shown (every 'percentage_done' %, default 5%), with a rough estimate of the time remaining until completion of the model run.
+After that, the progress in % is shown (every 'percentage_done' %, default 5%), with a rough estimate of the time remaining until completion of the model run.
 
 Once '---------- Simulation finished -----------' appears, your model has run successfully and the model output files are written.
-Additionally some information is written to the screen regarding the total runtime, the time spent per section (input, boundaries, momentum, continuity, output, etc.) and the average time step.
+Additionally, some information is written to the screen regarding the total runtime, the time spent per section (input, boundaries, momentum, continuity, output, etc.) and the average time step.
 A very small average time step compared to what you expect can indicate that the model has encountered instabilities somewhere.
-With 'writeruntime = 1' the runtime per section is also written to a file 'runtimes.txt' (from SFINCS v2026.02 Hautacam release onwards).
-Hereafter SFINCS is closed off, ready to start a new simulation.
+With 'writeruntime = 1' the runtime per section is also written to a file 'runtimes.txt' (from the SFINCS v2.5.0 Hautacam release onwards).
+SFINCS then closes, ready to start a new simulation.
 
-Normally SFINCS runs using OpenMP, utilising all computing power of available cores (e.g. all 4).
-This does not make it efficient to runs multiple SFINCS runs in parallel, it is advised to just run multiple simulations in series.
+Normally SFINCS runs using OpenMP, using all available cores.
+It is therefore not efficient to run multiple SFINCS simulations in parallel; it is advised to just run multiple simulations in series.
 
 **Example**
 
@@ -133,7 +133,7 @@ This does not make it efficient to runs multiple SFINCS runs in parallel, it is 
 
 
 Possible error messages and possible solutions
------
+----------------------------------------------
 
 In case the following message is written to the screen, it means that something in the simulation has gone wrong.
 
@@ -142,39 +142,39 @@ In case the following message is written to the screen, it means that something 
 	Error! Minimum time step of 0.0050 s reached ! Current velocity exceeded uvmax 1000.0 m/s. Simulation stopped.
 
 This means that the time step has become smaller than the minimum time step 'dtmin', which SFINCS computes from the maximum allowed flow velocity 'uvmax' (default 1000 m/s): dtmin = alpha * dx_min / (1.25 * uvmax).
-In other words, a too large flow velocity has occurred somewhere in the domain, indicating that the model has become unstable and some input is probably not optimal.
+In other words, an excessively large flow velocity has occurred somewhere in the domain, indicating that the model has become unstable and some input is probably not optimal.
 Before stopping, SFINCS writes the map, his and max output of this last time step, so you can look up where the instability occurred (e.g. by plotting 'zs', 'h' or 'zsmax').
 
 **NOTE - Before SFINCS v2.1.1 Dollerup, the simulation was stopped on a maximum water depth ('stopdepth', message 'Maximum depth of 100.0 m reached!!! Simulation stopped.'). This keyword is no longer used.**
 
 Possible problems can be:
 
-* The provided elevation file has very rapid changes in elevation, that locally lead to large water level gradients and fluxes. Possible solution: locally smooth the elevation data and provide this as a new depfile.
+* The provided elevation file has very rapid changes in elevation that locally lead to large water level gradients and fluxes. Possible solution: locally smooth the elevation data and provide this as a new depfile.
 
-* In general the internal timesteps of SFINCS might be too large. Possible solution: reduce timesteps by supplying a lower value of alpha (e.g. 0.4, default is 0.5), set a higher value for 'hmin_cfl' or set a low enough value of 'dtmax'.
+* In general the internal time steps of SFINCS might be too large. Possible solution: reduce time steps by supplying a lower value of alpha (e.g. 0.4, default is 0.5), set a higher value for 'hmin_cfl' or set a low enough value of 'dtmax'.
 
-* To analyze which locations are limiting the global timestep, enable `timestep_analysis = 1` in `sfincs.inp` to write variables `average_required_timestep` and `percentage_limiting_timestep` to the sfincs_map.nc file. See the Timestep analysis section in the Model settings for more details.
+* To analyse which locations are limiting the global time step, enable `timestep_analysis = 1` in `sfincs.inp` to write variables `average_required_timestep` and `percentage_limiting_timestep` to the sfincs_map.nc file. See the Time step analysis section in the Model settings for more details.
 
-* When only forcing discharges in a for the rest entirely dry domain, the initial time steps can be too coarse to account for the needed timesteps when the discharge starts to flow. Possible solution: Make sure that part of the river/domain initially has water (limiting the time step) by specifying either 'zsini' or an 'inifile'.
+* When only forcing discharges in an otherwise dry domain, the initial time steps can be too large to account for the time steps needed when the discharge starts to flow. Possible solution: make sure that part of the river/domain initially has water (limiting the time step) by specifying either 'zsini' or an 'inifile'.
 
-* When forcing waves, the bzifile time-series might contain too rapid changes in water level, the internal timesteps of SFINCS are too large. Possible solution: reduce timesteps by supplying a lower value of alpha (e.g. 0.4, default is 0.5).
+* When forcing waves, the bzifile time series might contain too rapid changes in water level, so that the internal time steps of SFINCS are too large. Possible solution: reduce time steps by supplying a lower value of alpha (e.g. 0.4, default is 0.5).
 
-* **Tip to check your model**: specify netcdf output and load in the sfincs_map.nc file (e.g. QGIS, Quickplot, Panoply, Matlab, Python) and have a look at the variables 'zb' and 'msk'. Then you can see how SFINCS has interpreted the provided elevation and mask input. Do map plots of these variables look weird? Probably something in your input file is not entirely correct!
+* **Tip to check your model**: specify NetCDF output and load the sfincs_map.nc file in a viewer (e.g. QGIS, Quickplot, Panoply, MATLAB, Python) and have a look at the variables 'zb' and 'msk'. Then you can see how SFINCS has interpreted the provided elevation and mask input. Do map plots of these variables look weird? Probably something in your input file is not entirely correct!
 
-* When more stability is needed still, have a look at the input parameter options of 'advlim' or 'hmin_cfl'.
+* If still more stability is needed, have a look at the input parameter options of 'advlim' or 'hmin_cfl'.
 
 Besides model instabilities, other recurring problems might be:
 
-* A specified (forcing) file/parameters is not read in > check whether you specified the name (e.g. netamuamvfile   = netamuamv.nc ) with **ONLY SPACES** in between the keyword and argument. SFINCS does not interpret a mixture of spaces and tabs well. This may cause a file or parameter to be read in as 'none', whereafter this is not used in the model simulation as wanted.
+* A specified (forcing) file or parameter is not read: check whether you specified the name (e.g. netamuamvfile   = netamuamv.nc ) with **ONLY SPACES** between the keyword and argument. SFINCS does not interpret a mixture of spaces and tabs well. This may cause a file or parameter to be read in as 'none', so that it is not used in the model simulation.
 
 * Also, check whether a certain expected forcing is coming through. SFINCS writes an overview of the 'Processes' to the screen and to 'sfincs.log' (see the example above), so if you force rainfall but 'Precipitation' says 'no', something probably went wrong with the input file. The same holds for 'Subgrid topography', 'Quadtree refinement', 'Advection', 'Viscosity', 'Coriolis', 'Wind', 'Atmospheric pressure', 'Infiltration', 'Wave paddles' and 'Non-hydrostatic'.
 
-* SFINCS also gives input about certain files after reading in data and how these are snapped/interpreted. For instance for subgrid; "Number of subgrid levels : XXX", weirfile; "XXX structure u/v points found", wavemaker; "Number of wavemaker polylines found : XXX", observation points; "Warning : observation point XXX falls outside model domain.' - compare whether this is as expected.
+* SFINCS also gives information about certain files after reading in data and how these are snapped/interpreted. For instance for subgrid: "Number of subgrid levels : XXX", weirfile: "XXX structure u/v points found", wavemaker: "Number of wavemaker polylines found : XXX", observation points: "Warning : observation point XXX falls outside model domain." - compare whether this is as expected.
 
 Tips and tricks
------
+---------------
 
-* **Tip to view netcdf output while SFINCS is still running**: by default the HDF5 library (used for writing sfincs_map.nc and sfincs_his.nc) locks the output files while SFINCS writes to them, so other programs (e.g. Quickplot, Panoply, Matlab, Python/xarray) cannot open them until the simulation has finished. Disabling HDF5 file locking, by setting the environment variable HDF5_USE_FILE_LOCKING to FALSE before starting SFINCS, allows you to inspect the output during the simulation:
+* **Tip to view NetCDF output while SFINCS is still running**: by default the HDF5 library (used for writing sfincs_map.nc and sfincs_his.nc) locks the output files while SFINCS writes to them, so other programs (e.g. Quickplot, Panoply, MATLAB, Python/xarray) cannot open them until the simulation has finished. Disabling HDF5 file locking, by setting the environment variable HDF5_USE_FILE_LOCKING to FALSE before starting SFINCS, allows you to inspect the output during the simulation:
 
 .. code-block:: text
 
@@ -189,18 +189,18 @@ Tips and tricks
 	Docker:
 	docker run -e HDF5_USE_FILE_LOCKING=FALSE -v <model_folder>:/data deltares/sfincs-cpu
 
-Note that the file being read may not yet contain the latest output timestep, and that the reading program might also need HDF5_USE_FILE_LOCKING=FALSE in its own environment.
+Note that the file being read may not yet contain the latest output time step, and that the reading program might also need HDF5_USE_FILE_LOCKING=FALSE in its own environment.
 
 
 Output description
-=====
+==================
 
 Fill values: dry cells and undefined quantities
------
+-----------------------------------------------
 
-All variables in sfincs_map.nc and sfincs_his.nc have a fill value of -99999.0, set as the '_FillValue' attribute, so that most tools (e.g. xarray, QGIS, Matlab ncread with fill value handling) read these as NaN.
-From **SFINCS v2.5.0 (Hautacam release) onwards**, the map, maximum and his output use one rule: the fill value is written where a cell or observation point is dry, where there are no waves, or where a quantity is undefined.
-Cells that are inactive (msk = 0) or fall outside the quadtree/regular output grid are fill value as well.
+All variables in sfincs_map.nc and sfincs_his.nc have a fill value of -99999.0, set as the '_FillValue' attribute, so that most tools (e.g. xarray, QGIS, MATLAB ncread with fill value handling) read these as NaN.
+From the **SFINCS v2.5.0 Hautacam release onwards**, the map, maximum and his output use one rule: the fill value is written where a cell or observation point is dry, where there are no waves, or where a quantity is undefined.
+Cells that are inactive (msk = 0) or fall outside the quadtree/regular output grid get the fill value as well.
 Boundary cells (msk = 2, 3, 5 or 6) that do not share a cell face with a regular cell (msk = 1), typically the corner cells of a boundary, are made inactive at the start of the simulation: they get msk = 0 in the output and fill values in the map and his output.
 
 A cell or observation point is considered dry when its water depth is at or below 'huthresh' (default 0.05 m), with the water depth computed as zs - zb (regular) or zs - subgrid_z_zmin (subgrid).
@@ -239,18 +239,18 @@ The exception is the water level and depth at observation points (point_zs, poin
 
 **Note for post-processing**: dry cells therefore do not contain a water depth or velocity of 0, but NaN. Use NaN-aware functions (e.g. numpy.nanmax, xarray's default skipna) when computing statistics, and fill the NaNs with 0 yourself where a zero depth or velocity is needed (e.g. ds['h'].fillna(0.0)).
 
-Parameters netcdf file global (sfincs_map.nc)
------
+Parameters NetCDF file global (sfincs_map.nc)
+---------------------------------------------
 
-In case of netcdf output, the given parameters mean the following.
+In case of NetCDF output, the given parameters mean the following.
 For a quadtree model (see :ref:`quadtree`), the cell centre coordinates are 'mesh2d_face_x' and 'mesh2d_face_y' instead of 'x' and 'y', and all cell variables have the dimension 'mesh2d_nFaces' (UGRID conventions).
 
 	x
-	  :description:		x coordinate of cell centers in projected reference system
+	  :description:		x coordinate of cell centres in projected reference system
 	  :standard_name:	projection_x_coordinate
 	  :units:		m in projected reference system	  
 	y
-	  :description:		y coordinate of cell centers in projected reference system
+	  :description:		y coordinate of cell centres in projected reference system
 	  :standard_name:	projection_y_coordinate	  
 	  :units:		m in projected reference system  
 	zb
@@ -266,97 +266,97 @@ For a quadtree model (see :ref:`quadtree`), the cell centre coordinates are 'mes
 	  :standard_name:	time	  
 	  :units:		seconds since 'tref'	  
 	zs
-	  :description:		Instantaneous water level per 'dtmapout' timestep, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous water level at every 'dtmapout' interval, corresponding with NetCDF variable 'time'.
 	  :standard_name:	sea_surface_height_above_mean_sea_level	  
 	  :units:		m above reference level
 	h
-	  :description:		Instantaneous water depth per 'dtmapout' timestep, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous water depth at every 'dtmapout' interval, corresponding with NetCDF variable 'time'.
 	  :standard_name:	depth	  
 	  :units:		m
 	u
-	  :description:		Instantaneous flow velocity in u-direction per 'dtmapout' timestep, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous flow velocity in u-direction at every 'dtmapout' interval, corresponding with NetCDF variable 'time'.
 	  :standard_name:	sea_water_x_velocity	  
 	  :units:		m/s
 	v
-	  :description:		Instantaneous flow velocity in v-direction per 'dtmapout' timestep, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous flow velocity in v-direction at every 'dtmapout' interval, corresponding with NetCDF variable 'time'.
 	  :standard_name:	sea_water_y_velocity	  
 	  :units:		m/s	
 	subgrid_volume
-	  :description:		Instantaneous subgrid volume per 'dtmapout' timestep, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous subgrid volume at every 'dtmapout' interval, corresponding with NetCDF variable 'time'.
 	  :standard_name:	subgrid_volume_in_cell	  
 	  :units:		m^3
 	storage_volume
-	  :description:		Instantaneous storage volume per 'dtmapout' timestep, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous storage volume at every 'dtmapout' interval, corresponding with NetCDF variable 'time'.
 	  :standard_name:	storage_volume_in_cell	  
 	  :units:		m^3	  
 	timemax
-	  :description:		Time of global map output per 'dtmaxout' timestep.
+	  :description:		Time of global map output per 'dtmaxout' interval.
 	  :standard_name:	time	  
 	  :units:		seconds since 'tref'	  
 	zsmax
-	  :description:		Maximum water level per 'dtmaxout' timestep, only given if dtmaxout>0, corresponding with netcdf variable 'timemax'.
+	  :description:		Maximum water level per 'dtmaxout' interval, only given if dtmaxout>0, corresponding with NetCDF variable 'timemax'.
 	  :standard_name:	maximum of sea_surface_height_above_mean_sea_level
 	  :units:		m above reference level
 	hmax
-	  :description:		Maximum water depth per 'dtmaxout' timestep, only given if dtmaxout>0, corresponding with netcdf variable 'timemax'. In subgrid mode only given with 'storehsubgrid = 1', see 'Input parameters'.
+	  :description:		Maximum water depth per 'dtmaxout' interval, only given if dtmaxout>0, corresponding with NetCDF variable 'timemax'. In subgrid mode only given with 'storehsubgrid = 1', see 'Input parameters'.
 	  :standard_name:	sea_floor_depth_below_sea_surface
 	  :units:		m
 	zvolmax
-	  :description:		Maximum subgrid volume in cell per 'dtmaxout' timestep, only given if dtmaxout>0, subgrid is used and storezvolmax = 1 (default), corresponding with netcdf variable 'timemax'.
+	  :description:		Maximum subgrid volume in cell per 'dtmaxout' interval, only given if dtmaxout>0, subgrid is used and storezvolmax = 1 (default), corresponding with NetCDF variable 'timemax'.
 	  :standard_name:	maximum_subgrid_volume_in_cell
 	  :units:		m^3
 	t_zsmax
-	  :description:		Time of max water level per cell and per 'dtmaxout' timestep, only given if dtmaxout>0 and 'storetzsmax = 1', corresponding with netcdf variable 'timemax'.
+	  :description:		Time of maximum water level per cell and per 'dtmaxout' interval, only given if dtmaxout>0 and 'storetzsmax = 1', corresponding with NetCDF variable 'timemax'.
 	  :standard_name:	t_zsmax
 	  :units:		seconds since 'tref'
 	tmax
-	  :description:		Duration that a cell was wet (water depth above 'twet_threshold') per 'dtmaxout' timestep, only given if 'storetwet = 1', corresponding with netcdf variable 'timemax'.
+	  :description:		Duration that a cell was wet (water depth above 'twet_threshold') per 'dtmaxout' interval, only given if 'storetwet = 1', corresponding with NetCDF variable 'timemax'.
 	  :standard_name:	duration_wet
 	  :units:		s
 	vmax
-	  :description:		Maximum flow velocity proxy per 'dtmaxout' timestep, only given if dtmaxout>0 and 'storevelmax = 1', corresponding with netcdf variable 'timemax'.
+	  :description:		Maximum flow velocity proxy per 'dtmaxout' interval, only given if dtmaxout>0 and 'storevelmax = 1', corresponding with NetCDF variable 'timemax'.
 	  :standard_name:	maximum_flow_velocity
 	  :units:		m/s
 	qmax
-	  :description:		Maximum flow flux proxy per 'dtmaxout' timestep, only given if dtmaxout>0 and 'storefluxmax = 1', corresponding with netcdf variable 'timemax'.
+	  :description:		Maximum flow flux proxy per 'dtmaxout' interval, only given if dtmaxout>0 and 'storefluxmax = 1', corresponding with NetCDF variable 'timemax'.
 	  :standard_name:	maximum_flux	  
 	  :units:		m^2/s	  	  	  
 	cuminf
-	  :description:		Cumulative infiltration depth since the start of the simulation, only given if 'storecumprcp = 1' and infiltration is used, corresponding with netcdf variable 'timemax'.
+	  :description:		Cumulative infiltration depth since the start of the simulation, only given if 'storecumprcp = 1' and infiltration is used, corresponding with NetCDF variable 'timemax'.
 	  :units:		m
 	cumprcp
-	  :description:		Cumulative precipitation depth since the start of the simulation, only given if 'storecumprcp = 1', corresponding with netcdf variable 'timemax'.
+	  :description:		Cumulative precipitation depth since the start of the simulation, only given if 'storecumprcp = 1', corresponding with NetCDF variable 'timemax'.
 	  :units:		m
 	urban_drainage_cumulative_depth
-	  :description:		Cumulative urban drainage depth (drained volume / cell area) since the start of the simulation, only given if 'store_cumulative_urban_drainage = 1' and 'urbfile' is specified, corresponding with netcdf variable 'timemax'.
+	  :description:		Cumulative urban drainage depth (drained volume / cell area) since the start of the simulation, only given if 'store_cumulative_urban_drainage = 1' and 'urbfile' is specified, corresponding with NetCDF variable 'timemax'.
 	  :units:		m
 	wind_u, wind_v
-	  :description:		Wind speed components per 'dtmapout' timestep, only given if 'storemeteo = 1' and wind input is given.
+	  :description:		Wind speed components at every 'dtmapout' interval, only given if 'storemeteo = 1' and wind input is given.
 	  :units:		m/s
 	windmax
-	  :description:		Maximum wind speed per 'dtmaxout' timestep, only given if 'storemeteo = 1', 'storemaxwind = 1' and spatially varying wind input is given.
+	  :description:		Maximum wind speed per 'dtmaxout' interval, only given if 'storemeteo = 1', 'storemaxwind = 1' and spatially varying wind input is given.
 	  :units:		m/s
 	surface_air_pressure
-	  :description:		Atmospheric pressure per 'dtmapout' timestep, only given if 'storemeteo = 1' and pressure input is given.
+	  :description:		Atmospheric pressure at every 'dtmapout' interval, only given if 'storemeteo = 1' and pressure input is given.
 	  :units:		Pa
 	precipitation_rate
-	  :description:		Precipitation rate per 'dtmapout' timestep, only given if 'storemeteo = 1' and precipitation input is given.
+	  :description:		Precipitation rate at every 'dtmapout' interval, only given if 'storemeteo = 1' and precipitation input is given.
 	  :units:		mm/hr
 	bucket_volume
-	  :description:		Current bucket storage per 'dtmapout' timestep, only given for inftype = bkt.
+	  :description:		Current bucket storage at every 'dtmapout' interval, only given for inftype = bkt.
 	  :units:		m
 	inp
 	  :description:		Copy of all the supplied input to SFINCS from 'sfincs.inp'.
 	  :units:		-
 	total_runtime
-	  :description:		Total model runtime in seconds, as displayed by SFINCS to the screen.
+	  :description:		Total model runtime in seconds, as written by SFINCS to the screen.
 	  :units:		s	
 	average_dt
-	  :description:		Model average timestep in seconds, as displayed by SFINCS to the screen.
+	  :description:		Model average time step in seconds, as written by SFINCS to the screen.
 	  :units:		s
 
-Parameters netcdf file observation points (sfincs_his.nc)
------	
+Parameters NetCDF file observation points (sfincs_his.nc)
+---------------------------------------------------------
 
 This file is only created if at least one of the following is supplied: observation points ('obsfile'), cross-sections, weirs, drainage structures, run-up gauges, river discharge points combined with 'store_river_discharge = 1', or urban drainage zones combined with 'store_urban_drainage_discharge = 1'.
 
@@ -385,7 +385,7 @@ This file is only created if at least one of the following is supplied: observat
 	  :standard_name:	projection_y_coordinate	  
 	  :units:		m in projected reference system	 
 	structure_height
-	  :description:		weir height on snapped location on SFINCS grid of weirs
+	  :description:		weir height at snapped location on SFINCS grid of weirs
 	  :standard_name:	structure_height
 	  :units:		m above reference level 	  	  
 	thindam_x
@@ -405,54 +405,54 @@ This file is only created if at least one of the following is supplied: observat
 	  :standard_name:	time	  
 	  :units:		seconds since 'tref'	  
 	point_zs
-	  :description:		Instantaneous water level per 'dthisout' timestep of observation points, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous water level at every 'dthisout' interval of observation points, corresponding with NetCDF variable 'time'.
 	  :standard_name:	sea_surface_height_above_mean_sea_level	  
 	  :units:		m above reference level
 	point_h
-	  :description:		Instantaneous water depth per 'dthisout' timestep of observation points, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous water depth at every 'dthisout' interval of observation points, corresponding with NetCDF variable 'time'.
 	  :standard_name:	point_h	  
 	  :units:		m
 	point_u
-	  :description:		Instantaneous flow velocity in u-direction per 'dthisout' timestep of observation points, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous flow velocity in u-direction at every 'dthisout' interval of observation points, corresponding with NetCDF variable 'time'.
 	  :standard_name:	sea_water_x_velocity
 	  :units:		m/s	
 	point_v
-	  :description:		Instantaneous flow velocity in v-direction per 'dthisout' timestep of observation points, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous flow velocity in v-direction at every 'dthisout' interval of observation points, corresponding with NetCDF variable 'time'.
 	  :standard_name:	sea_water_y_velocity
 	  :units:		m/s	  	
 	point_uvmag
-	  :description:		Instantaneous absolute flow velocity per 'dthisout' timestep of observation points, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous absolute flow velocity at every 'dthisout' interval of observation points, corresponding with NetCDF variable 'time'.
 	  :standard_name:	sea_water_velocity
 	  :units:		m/s	  	
 	point_uvdir
-	  :description:		Instantaneous flow direction (bearing) per 'dthisout' timestep of observation points, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous flow direction (bearing) at every 'dthisout' interval of observation points, corresponding with NetCDF variable 'time'.
 	  :standard_name:	sea_water_velocity_direction
-	  :units:		degrees wrt north	 	        
+	  :units:		degrees relative to north	 	        
 	point_prcp
-	  :description:		Instantaneous precipitation rate per 'dthisout' timestep, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous precipitation rate at every 'dthisout' interval, corresponding with NetCDF variable 'time'.
 	  :units:		mm/hr
 	point_cumprcp
-	  :description:		Cumulative precipitation depth per 'dthisout' timestep, only given if 'storecumprcp = 1', corresponding with netcdf variable 'time'.
+	  :description:		Cumulative precipitation depth at every 'dthisout' interval, only given if 'storecumprcp = 1', corresponding with NetCDF variable 'time'.
 	  :units:		m
 	point_qinf
-	  :description:		Instantaneous infiltration rate per 'dthisout' timestep, corresponding with netcdf variable 'time'.
+	  :description:		Instantaneous infiltration rate at every 'dthisout' interval, corresponding with NetCDF variable 'time'.
 	  :standard_name:	point_qinf
 	  :units:		mm/hr
 	point_S
-	  :description:		Current infiltration state per 'dthisout' timestep: Se (m) for inftype = cnb, soil moisture deficit for gai, infiltration capacity (mm/hr) for hor, bucket storage (m) for bkt.
+	  :description:		Current infiltration state at every 'dthisout' interval: Se (m) for inftype = cnb, soil moisture deficit for gai, infiltration capacity (mm/hr) for hor, bucket storage (m) for bkt.
 	  :units:		depends on inftype
 	crosssection_discharge
-	  :description:		Discharge through cross-section per 'dthisout' timestep, corresponding with netcdf variable 'time'.
+	  :description:		Discharge through the cross-section at every 'dthisout' interval, corresponding with NetCDF variable 'time'.
 	  :standard_name:	discharge	  
 	  :units:		m3/s
 	drainage_discharge
-	  :description:		Discharge through drainage structure per 'dthisout' timestep, corresponding with netcdf variable 'time'.
+	  :description:		Discharge through the drainage structure at every 'dthisout' interval, corresponding with NetCDF variable 'time'.
 	  :standard_name:	discharge	  
 	  :units:		m3/s
 	river_name
 	  :description:		Name of each river discharge point, taken from the optional quoted name after x and y in the 'srcfile', or auto-generated as 'discharge_0001', 'discharge_0002', etc. when no name is given (always the case for 'netsrcdisfile'). Only written when 'store_river_discharge = 1'.
 	  :units:		-
 	river_discharge
-	  :description:		Discharge per river discharge point per 'dthisout' timestep, corresponding with netcdf variable 'time'. This is the prescribed discharge from the dis/netsrcdis input, linearly interpolated to the model time (instantaneous value, not time-averaged). It is not corrected afterwards, so a point that falls outside the active model domain is still reported, even though its discharge does not enter the model. Only written when 'store_river_discharge = 1'.
+	  :description:		Discharge per river discharge point at every 'dthisout' interval, corresponding with NetCDF variable 'time'. This is the prescribed discharge from the dis/netsrcdis input, linearly interpolated to the model time (instantaneous value, not time-averaged). It is not corrected afterwards, so a point that falls outside the active model domain is still reported, even though its discharge does not enter the model. Only written when 'store_river_discharge = 1'.
 	  :standard_name:	discharge
 	  :units:		m3/s

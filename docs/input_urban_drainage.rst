@@ -1,9 +1,9 @@
 Urban Drainage
 ==============
 
-**NOTE - Available from SFINCS v2026.02 Hautacam release onwards**
+**NOTE - Available from the SFINCS v2.5.0 Hautacam release onwards**
 
-**NOTE - Prototype status: this functionality is field-tested, but is still being improved iteratively**
+**NOTE - Prototype status: Prototypes are used in pilots and internal projects; they are field-tested but still being iteratively improved.**
 
 Overview
 --------
@@ -13,7 +13,7 @@ Urban drainage is a simple bulk sink/source model for two kinds of lumped draina
 - ``piped_drainage`` — cells inside the polygon drain to a single outfall cell through a conceptual pipe network. Flow is bidirectional: during high water at the outfall (tide or surge), water can push back into the zone cells unless a check valve is configured. The per-zone net flux is deposited as a point source/sink at the outfall cell.
 - ``injection_well`` — cells inside the polygon are pumped down at a fixed total rate, split evenly across the cells, and the extracted water is *removed from the model* (it does not reappear at an outfall). Pumping stops when the cumulative injected volume reaches the well's maximum capacity.
 
-The approach is deliberately coarse: there is no pipe network, no hydraulic routing, no pressure head other than the difference between cell water level and outfall water level (piped_drainage) and no subsurface storage model (injection_well beyond the single capacity cap). It is intended for compound-flood applications where detailed geometry is unknown but municipal-scale design parameters (rainfall intensity, outfall pipe capacity, or pump rate + well capacity) are available.
+The approach is deliberately coarse: there is no pipe network, no hydraulic routing, no pressure head other than the difference between cell water level and outfall water level (for piped_drainage), and no subsurface storage model (for injection_well, apart from the single capacity cap). It is intended for compound-flood applications where detailed geometry is unknown but municipal-scale design parameters (rainfall intensity, outfall pipe capacity, or pump rate and well capacity) are available.
 
 **IMPORTANT** — urban drainage does not represent physical pipes or wells. It is a mass-balance abstraction: water disappears from urban cells, and for ``piped_drainage`` reappears summed at the outfall cell. It does not block or route flow between cells.
 
@@ -113,7 +113,7 @@ Piped drainage keys
 	Total zone outfall capacity. Useful when you know what the outfall pipe can deliver but not the design storm it was sized for. SFINCS derives ``design_precip = max_outfall_rate / zone_area * 3.6e6`` from the zone's total polygon-covered area, so per-cell capacity is distributed proportionally to cell area. **Exactly one of** ``design_precip`` **or** ``max_outfall_rate`` **must be provided for piped_drainage zones.**
 
 ``outfall`` (required when ``include_outfall = true``, 2-element array ``[x, y]``)
-	Coordinates of the single point where all zone discharge is summed and deposited. Snapped to the nearest active cell. If no active cell can be found, zone contributions are silently discarded and a warning is logged.
+	Coordinates of the single point where all zone discharge is summed and deposited. Snapped to the nearest active cell. If no active cell can be found, zone contributions are discarded and a warning is logged.
 
 ``include_outfall`` (optional, bool, default ``true``)
 	Set to ``false`` to run the zone without an outfall. Wet cells then always drain at up to ``design_precip``, there is no backflow, and the water does not reappear anywhere — the zone is an unconnected sink. This can be used to mimic a constant-in-time subsurface drainage rate (mm/hr) over the zone.
@@ -127,7 +127,7 @@ Piped drainage keys
 	.. math::
 		Q_{back}(nm) = \frac{q_{max}(nm)}{\sqrt{\max(z_b(nm) - z_b(outfall),\,\Delta h_{design,min})}} \cdot \sqrt{z_s(outfall) - z_s(nm)}
 
-	so that a cell at the outfall bed elevation, or below it, doesn't produce an infinite backflow coefficient.
+	so that a cell at the outfall bed elevation, or below it, does not produce an infinite backflow coefficient.
 
 Injection well keys
 ^^^^^^^^^^^^^^^^^^^
@@ -139,7 +139,7 @@ Injection well keys
 		q_{max}(nm) = \text{injection\_rate} \cdot \frac{A(nm)}{A_{zone}}
 
 ``maximum_capacity`` (required, m³)
-	Total volume the injection well can accept over the simulation. SFINCS tracks ``cumulative_injection_volume`` over time; once it reaches ``maximum_capacity`` pumping is skipped for that zone (flow drops to zero). There is a potential one-time-step overshoot at the transition step (per-cell flux is not scaled to hit the cap exactly).
+	Total volume the injection well can accept over the simulation. SFINCS tracks ``cumulative_injection_volume`` over time; once it reaches ``maximum_capacity``, pumping is skipped for that zone (flow drops to zero). There is a potential one-time-step overshoot at the transition step (per-cell flux is not scaled to hit the cap exactly).
 
 Polygon file format
 -------------------
@@ -164,7 +164,7 @@ Zones are defined in a Delft3D-style ``.tek`` file — one or more named polygon
 	1100.0 150.0
 	1000.0 150.0
 
-Each block has a name line, a ``nrows ncols`` line, and ``nrows`` vertex lines. If the last vertex does not equal the first, SFINCS closes the ring automatically at read time. A cell center falling inside multiple polygons is assigned to the **last** zone encountered — overlap warnings are not emitted, so order your zones with intent.
+Each block has a name line, a ``nrows ncols`` line, and ``nrows`` vertex lines. If the last vertex does not equal the first, SFINCS closes the ring automatically at read time. A cell centre falling inside multiple polygons is assigned to the **last** zone encountered — overlap warnings are not emitted, so order your zones with intent.
 
 Flow formulas
 -------------
@@ -189,7 +189,7 @@ Backflow (``Δz_s < 0`` and check valve off):
 .. math::
 	q = -\frac{q_{max}(nm)}{\sqrt{\max(z_b(nm) - z_b(io),\,\Delta h_{design,min})}} \cdot \sqrt{-\Delta z_s}
 
-capped at ``-q_{max}(nm)``. With ``check_valve = true`` backflow is skipped entirely.
+capped at :math:`-q_{max}(nm)`. With ``check_valve = true`` backflow is skipped entirely.
 
 The zone's per-step net flux is deposited at the outfall cell, so mass is conserved (up to the outfall-snap warning above).
 
@@ -203,7 +203,7 @@ where :math:`q_{max}(nm) = \text{injection\_rate} \cdot A(nm) / A_{zone}` (area-
 Outputs
 -------
 
-**``sfincs_his.nc``** — when ``store_urban_drainage_discharge = 1``:
+**sfincs_his.nc** — when ``store_urban_drainage_discharge = 1``:
 
 ``urban_drainage_discharge(urban_drainage_zones, time)``
 	Per-zone total discharge in m³/s. Positive means net outflow from the cells (to outfall or to injection well); negative means net inflow (backflow from the outfall, piped_drainage with check valve off). Named ``urban drainage zone total discharge`` in the long_name attribute.
@@ -214,9 +214,9 @@ Outputs
 ``urban_drainage_zone_name(urban_drainage_zones)``
 	Zone names, in the order they appear in the ``.urb`` file.
 
-**``sfincs_map.nc``** — when ``store_cumulative_urban_drainage = 1``:
+**sfincs_map.nc** — when ``store_cumulative_urban_drainage = 1``:
 
 ``urban_drainage_cumulative_depth(m, n, timemax)`` (regular) or ``(nmesh2d_face, timemax)`` (quadtree)
 	Cumulative drained volume divided by cell area (m), written at the ``dtmaxout`` interval. Positive means net outflow from the cell over the simulation; negative means net inflow.
 
-At init time a per-zone summary block is written to the SFINCS log listing zone name, type, polygon file, number of cells assigned, total area, design precipitation / max outfall rate / qmax (piped_drainage) or injection rate / maximum capacity (injection_well), thresholds, outfall coords + snapped cell index (piped_drainage), and check-valve state.
+At initialisation, a per-zone summary block is written to the SFINCS log listing zone name, type, polygon file, number of cells assigned, total area, design precipitation / max outfall rate / qmax (piped_drainage) or injection rate / maximum capacity (injection_well), thresholds, outfall coordinates and snapped cell index (piped_drainage), and check-valve state.
