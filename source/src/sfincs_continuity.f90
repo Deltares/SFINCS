@@ -493,7 +493,8 @@ contains
       !$omp private ( dvol, nmd, nmu, ndm, num, a, iuv, facint, dzvol, iwm, &
       !$omp           qnmd, qnmu, qndm, qnum, dv, zs00, zs11 )
       !$omp do schedule ( dynamic, 256 )
-      !$acc parallel present( kcs, zs, zs0, zb, z_volume, zsmax, t_zsmax, zvolmax, zsm, maxzsm, zsderv, z_wetfrac, &
+      !$acc parallel present( kcs, zs, zs0, zb, z_volume, zsmax, t_zsmax, zvolmax, zsm, maxzsm, zsderv, &
+      !$acc                   z_wetfrac, z_hwet, z_hmean, &
       !$acc                   subgrid_z_zmin,  subgrid_z_zmax, subgrid_z_dep, subgrid_z_volmax, &
       !$acc                   q, qext, z_flags_iref, uv_flags_iref, &
       !$acc                   z_index_uv_md, z_index_uv_nd, z_index_uv_mu, z_index_uv_nu, &
@@ -705,7 +706,7 @@ contains
                !
                zs(nm) = max(subgrid_z_zmax(nm), -20.0) + (z_volume(nm) - subgrid_z_volmax(nm)) / a
                !
-               if (wiggle_suppression .and. .not. wiggle_detect) then
+               if (compute_wetfrac) then
                   !
                   z_wetfrac(nm) = 1.0
                   !
@@ -717,7 +718,7 @@ contains
                !
                zs(nm) = max(subgrid_z_zmin(nm), -20.0)
                !
-               if (wiggle_suppression .and. .not. wiggle_detect) then
+               if (compute_wetfrac) then
                   !
                   z_wetfrac(nm) = 0.0
                   !
@@ -732,7 +733,7 @@ contains
                facint   = (z_volume(nm) - (iuv - 1) * dzvol ) / dzvol
                zs(nm)   = subgrid_z_dep(iuv, nm) + (subgrid_z_dep(iuv + 1, nm) - subgrid_z_dep(iuv, nm)) * facint
                !
-               if (wiggle_suppression .and. .not. wiggle_detect) then
+               if (compute_wetfrac) then
                   !
                   ! Wet-area fraction (dV/dzs) / A from the same segment of the volume table
                   !
@@ -756,6 +757,26 @@ contains
             if (wiggle_suppression .and. wiggle_detect) then
                !
                zsderv(nm) = zs(nm) - 2 * zs11 + zs00
+               !
+            endif
+            !
+            if (slope_driven_flow) then
+               !
+               ! Water depth over the wet part of the cell and mean depth over the whole cell
+               ! (both 0 for dry cells). Used in momentum by the slope-driven flow option: the
+               ! first for the regime weight, the second as the depth of the sheet.
+               !
+               if (z_volume(nm) <= 1.0e-6) then
+                  !
+                  z_hwet(nm)  = 0.0
+                  z_hmean(nm) = 0.0
+                  !
+               else
+                  !
+                  z_hwet(nm)  = real(z_volume(nm), 4) / (max(z_wetfrac(nm), 1.0e-6) * a)
+                  z_hmean(nm) = real(z_volume(nm), 4) / a
+                  !
+               endif
                !
             endif
             !
