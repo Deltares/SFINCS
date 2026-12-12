@@ -4,6 +4,8 @@ Before editing any Fortran source under `source/`, read [source/CODING_STYLE.md]
 
 Before adding a feature or fixing a bug in the Fortran source, read [source/CODING_DEVELOP.md](source/CODING_DEVELOP.md): how the code is organised, the initialisation and time-loop order, and where new code goes.
 
+Before creating a branch, read section 7 of [source/CODING_DEVELOP.md](source/CODING_DEVELOP.md) to choose the base branch: bugfixes, docs and urgent requests go to `main`, new features go to the matching topic branch.
+
 [source/CODING_REVIEW.md](source/CODING_REVIEW.md) defines when a Fortran change is complete. Use it in two situations, without waiting to be asked:
 
 - **Before committing or opening a pull request** that touches `source/`: check your changes against every section of the checklist they touch (new variables declared, GPU data, `Makefile.am` order, input formats and defaults, documentation, testing). Fix what you find, and report anything you could not verify or fix.
