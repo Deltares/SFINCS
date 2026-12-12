@@ -37,6 +37,10 @@ module sfincs_continuity
    !     from update_continuity only when any of store_maximum_velocity,
    !     store_maximum_flux or store_twet is enabled.
    !
+   !   compute_zs_variance(dt)
+   !     Running variance of zs around its filtered level, for the Hm0
+   !     output (storehm0zs). Called from update_continuity.
+   !
    ! ------------ Copyright notice SFINCS ------------
    !
    ! Copyright (C)  Stichting Deltares, 2016-2026.
@@ -201,6 +205,26 @@ contains
       endif
       !
       call timer_stop('continuity')
+      !
+      ! Running water-level variance for the Hm0 output (own timer, only registered when active).
+      ! To save computation time, it is only updated once at least hm0zs_update_interval has
+      ! passed since the last update (every time step when dt is larger than that).
+      !
+      if (store_hm0_zs) then
+         !
+         zs_variance_dt = zs_variance_dt + dt
+         !
+         if (zs_variance_dt >= hm0zs_update_interval) then
+            !
+            call timer_start('zs variance')
+            call compute_zs_variance(zs_variance_dt)
+            call timer_stop('zs variance')
+            !
+            zs_variance_dt = 0.0
+            !
+         endif
+         !
+      endif
       !
    end subroutine
    !
@@ -929,5 +953,102 @@ contains
       !$acc end parallel
       !
    end subroutine
+   !
+   !
+   subroutine compute_zs_variance(dt)
+      !
+      ! Update the running variance of the water level zs around its slowly
+      ! varying level (storehm0zs). Hm0 = 4 * sqrt(variance) is written with
+      ! the regular map and his output.
+      !
+      ! To save computation time, this is not done every time step, but about
+      ! every hm0zs_update_interval, which must be short enough to sample the
+      ! waves. Each update uses the water level at that moment.
+      !
+      ! All filters are exponential, with fac = dt / hm0zs_filter_time, where
+      ! dt is the time since the last update:
+      !
+      !   m1  = m1 + fac * (zs - m1)
+      !   m2  = m2 + fac * (m1 - m2)
+      !   var = (1 - fac) * var + fac * (zs - (2 * m1 - m2))**2
+      !
+      ! Why the level is filtered twice: a single filter (like zsm) lags
+      ! behind a tide that changes at a rate r by r * hm0zs_filter_time. With
+      ! zs - m1, that lag would end up in the variance: 0.5 m/hour and 1800 s
+      ! give a lag of 0.25 m, so an Hm0 of 1 m without any waves. m2 lags
+      ! behind m1 by the same amount, so 2 * m1 - m2 has no lag for a steady
+      ! rise or fall, while incident and infragravity waves are kept. zsm is
+      ! not used, so that this also works without a wave maker and does not
+      ! depend on wavemaker_filter_time.
+      !
+      ! This is Brown's double exponential filter (one time scale). The wave
+      ! maker uses a different one for its mean flux (a separate trend filter
+      ! and wavemaker_filter_fred), which would overshoot for water levels.
+      !
+      ! m1 and m2 are real*8, because the change per update can be smaller
+      ! than the real*4 precision of a high water level (e.g. in rivers).
+      !
+      ! Cells are only updated when wet at the update (depth > huthresh, as in
+      ! the map output), so dry periods in the swash zone do not count. The
+      ! filters start at the first wet update. zs_variance_time is the total
+      ! wet time, used to leave out the spin-up in the output (get_hm0_zs).
+      !
+      ! Input:
+      !   dt : time since the last update [s]
+      !
+      ! Called from: update_continuity (only when store_hm0_zs is enabled)
+      !
+      use sfincs_data
+      !
+      implicit none
+      !
+      real*4           :: dt
+      !
+      integer          :: nm
+      !
+      real*4           :: fac
+      real*4           :: dzs
+      real*4           :: hloc
+      !
+      fac = min(dt / hm0zs_filter_time, 1.0)
+      !
+      !$acc parallel loop present( zs, zb, subgrid_z_zmin, zs_filtered1, zs_filtered2, zs_variance, zs_variance_time ) &
+      !$acc private( dzs, hloc )
+      !$omp parallel do private( nm, dzs, hloc ) schedule( static )
+      do nm = 1, np
+         !
+         if (subgrid) then
+            !
+            hloc = zs(nm) - subgrid_z_zmin(nm)
+            !
+         else
+            !
+            hloc = zs(nm) - zb(nm)
+            !
+         endif
+         !
+         if (hloc > huthresh) then
+            !
+            if (zs_variance_time(nm) <= 0.0) then
+               !
+               ! First wet update
+               !
+               zs_filtered1(nm) = zs(nm)
+               zs_filtered2(nm) = zs(nm)
+               !
+            endif
+            !
+            zs_filtered1(nm)     = zs_filtered1(nm) + fac * (zs(nm) - zs_filtered1(nm))
+            zs_filtered2(nm)     = zs_filtered2(nm) + fac * (zs_filtered1(nm) - zs_filtered2(nm))
+            dzs                  = zs(nm) - (2 * zs_filtered1(nm) - zs_filtered2(nm))
+            zs_variance(nm)      = (1.0 - fac) * zs_variance(nm) + fac * dzs**2
+            zs_variance_time(nm) = zs_variance_time(nm) + dt
+            !
+         endif
+         !
+      enddo
+      !$omp end parallel do
+      !
+   end subroutine compute_zs_variance
    !
 end module
