@@ -76,6 +76,7 @@ contains
       use sfincs_data
       use sfincs_date
       use sfincs_error
+      use sfincs_nonhydrostatic   ! nonh_* input parameters live in the solver module
       use sfincs_discharges,     only: srcfile, disfile, netsrcdisfile
       use sfincs_src_structures, only: drnfile, dkbfile
       !
@@ -215,11 +216,15 @@ contains
       call get_keyword(500, 'advection_mask',                  advection_mask,                  .true.)            ! switch off advection at uv points next to open boundary and wave maker points
       call get_keyword(500, 'advection_bank_correction',       advection_bank_correction,       .false.)           ! weight the partner faces in the advection stencil with their depth/flux ratio
       call get_keyword(500, 'nuviscfac',                       nuviscfac,                       100.0)             ! multiplier on nuvisc near "difficult" points
-      call get_keyword(500, 'nonh',                            nonhydrostatic,                  .false.)           ! enable non-hydrostatic pressure corrector
-      call get_keyword(500, 'nh_fnudge',                       nh_fnudge,                       0.9)               ! non-hydrostatic nudging factor
-      call get_keyword(500, 'nh_tstop',                        nh_tstop,                        -999.0)            ! non-hydrostatic stop time (s rel. tref); -999 = t1+999
-      call get_keyword(500, 'nh_tol',                          nh_tol,                          0.001)             ! non-hydrostatic solver tolerance
-      call get_keyword(500, 'nh_itermax',                      nh_itermax,                      100)               ! non-hydrostatic solver max iterations
+      call get_keyword(500, 'nonhydrostatic',                  nonhydrostatic,                  .false.)           ! enable non-hydrostatic pressure correction
+      call get_keyword(500, 'nonh_fnudge',                     nonh_fnudge,                     1.0)               ! fraction of the non-hydrostatic correction applied to q and uv
+      call get_keyword(500, 'nonh_tstop',                      nonh_tstop,                      -999.0)            ! non-hydrostatic stop time (s rel. tref); -999 = t1+999
+      call get_keyword(500, 'nonh_tol',                        nonh_tol,                        0.01)              ! non-hydrostatic CG relative tolerance (scaled residual norm)
+      call get_keyword(500, 'nonh_itermax',                    nonh_itermax,                    100)               ! non-hydrostatic CG max iterations
+      call get_keyword(500, 'nonh_filter',                     nonh_filter,                     0.5)               ! spatial 2dx filter weight on pnh; 0 = off
+      call get_keyword(500, 'nonh_brfr',                       nonh_brfr,                       0.5)               ! Froude breaking criterion |U|/sqrt(gD); 0 = no breaking
+      call get_keyword(500, 'nonh_treform',                    nonh_treform,                    1.0)               ! breaking reformation time scale (s); 0 = instant recovery
+      call get_keyword(500, 'nonh_pade_beta',                  nonh_pade_beta,                  0.04)              ! coefficient beta of the Pade-type dispersion correction
       call get_keyword(500, 'h73table',                        h73table,                        .false.)           ! deprecated (look-up table for h^(7/3) removed), see cbrt
       call get_keyword(500, 'rugdepth',                        runup_gauge_depth,               0.05)              ! runup gauge trigger depth (m)
       call get_keyword(500, 'wave_enhanced_roughness',         wave_enhanced_roughness,         .false.)           ! augment bed roughness with wave orbital velocity
@@ -675,12 +680,24 @@ contains
          !
       endif
       !
+      ! Effective bed level. Subgrid models have no reliable per-cell zb, but the non-hydrostatic
+      ! solver needs one. With that combination zb is recomputed every step in sfincs_continuity
+      ! as zs - z_volume/area.
+      !
+      zb_effective = subgrid .and. nonhydrostatic
+      !
+      if (zb_effective) then
+         !
+         call write_log('Info    : subgrid: using effective bed level zb = zs - V/A (non-hydrostatic)', 0)
+         !
+      endif
+      !
       if (nonhydrostatic) then
          !
-         if (nh_tstop > 0.0) then
-            nh_tstop = t0 + nh_tstop
+         if (nonh_tstop > 0.0) then
+            nonh_tstop = t0 + nonh_tstop
          else
-            nh_tstop = t1 + 999.0
+            nonh_tstop = t1 + 999.0
          endif
          !
       endif

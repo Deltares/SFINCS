@@ -29,6 +29,7 @@ Known issues/warnings of the current SFINCS main version and last release are li
 * Issue in SFINCS v2.4.0 and older when running coupled SnapWave model with combination of wave boundary conditions AND wind. This issue is fixed in the 2026.02 Release!
 * Issue in SFINCS v2.5.0 Hautacam Release: a srcfile with more than 3 columns per line (e.g. a quoted name with a space, like "Point 001") stops SFINCS with an error. Fixed in the main version: names are now read between quotes, as in the obsfile, and further columns are ignored. Quick fix using Hautacam release: ensure names are within quotes, and without spaces.
 * Change in the main version after SFINCS v2.5.0 Hautacam Release: advection is no longer switched off at uv points next to inactive cells, because the edge of the active domain is a closed wall, not an open boundary. Next to open boundaries and wave makers advection is still switched off. Models with advection = 1 on a quadtree grid or a regular grid with more than one row can therefore give slightly different results near the edge of the active domain.
+* Issue in SFINCS up to v2.5.1 when running SnapWave with vegetation: the vegetation is passed to SnapWave incorrectly when the model has inactive SFINCS cells. SnapWave nodes can then get the vegetation of another cell, and nodes outside the active SFINCS domain get no vegetation. Also, only the first vertical vegetation segment is read from the vegetation netcdf input file (nsec > 1). This can affect wave damping by vegetation. A fix is in progress.
 
 Releases Changelog
 -----

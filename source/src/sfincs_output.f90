@@ -202,6 +202,7 @@ module sfincs_output
    ! Called from: sfincs_update (sfincs_lib), finalize_output (sfincs_output)
    !
    use sfincs_data
+   use sfincs_nonhydrostatic, only: pnh
    use sfincs_timers
    use sfincs_src_structures, only: nr_src_structures
    use sfincs_discharges,     only: nr_discharge_points
@@ -229,6 +230,14 @@ module sfincs_output
    if (write_map .or. write_his .or. write_rst) then
       !
       !$acc update host(zs)
+      !
+      if (nonhydrostatic .and. write_map) then
+         !
+         ! Non-hydrostatic pressure is written to the map file (on the device in GPU builds)
+         !
+         !$acc update host(pnh) if_present
+         !
+      endif
       !
       if (store_cumulative_precipitation) then
          !      

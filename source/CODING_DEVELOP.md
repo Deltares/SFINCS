@@ -32,7 +32,7 @@ Solver:
 |---|---|
 | `sfincs_momentum.f90` | `compute_fluxes`: fluxes `q` and velocities `uv` at the uv points. Terms that act on the flow between cells go here. |
 | `sfincs_continuity.f90` | `update_continuity`: collects sources and sinks in `qsrc` and updates the water levels (regular or subgrid). |
-| `sfincs_nonhydrostatic.f90` | Non-hydrostatic pressure correction (regular grids only). |
+| `sfincs_nonhydrostatic.f90` | Non-hydrostatic pressure correction (regular and quadtree grids, also in subgrid mode). Holds its own keywords and the mask of the pressure solve; called once per time step after the momentum update. |
 | `sfincs_bathtub.f90` | Bathtub mode: water levels without solving the flow. |
 
 Grid and input:
@@ -61,7 +61,6 @@ Forcing and processes:
 | `sfincs_wavemaker.f90` | Wave makers along polylines. |
 | `sfincs_wave_enhanced_roughness.f90` | Wave-enhanced bed roughness. |
 | `sfincs_snapwave.f90` | Coupling with the SnapWave wave solver (`snapwave/`). |
-| `sfincs_advection_diffusion.f90` | Tracer advection and diffusion (experimental). |
 
 Output and utilities:
 
