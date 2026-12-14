@@ -71,6 +71,12 @@ The correction is applied in all regular cells, including the cells along closed
 The solver works on regular and quadtree grids, in projected and geographic coordinates, and in models of one row of cells.
 In subgrid mode the solver needs a bed level per cell, which the subgrid tables do not have. SFINCS then uses the effective bed level: the water level minus the cell volume divided by the cell area.
 
+On a quadtree grid every change of refinement level gives a hydrostatic band two cells wide (the last fine cell and the first coarse cell), at whose edges the non-hydrostatic pressure is zero.
+In that band a wave travels as in a hydrostatic model, so part of it is reflected and its amplitude changes a little.
+In a flume test with a wave of kh = 1.05, 15 cells per wave length in the coarse cells and a band of a tenth of the wave length, each transition reflected about 2 % of the wave amplitude and the amplitude in the refined area was 3 to 6 % too large; the phase was not affected.
+The effect grows when the band is a larger part of the wave length: for shorter waves, coarser cells at the transition, or several transitions in a row.
+Where short dispersive waves matter, place refinement transitions where the waves are long compared with the cells, or outside the area of interest.
+
 Breaking waves
 ^^^^^^^^^^^^^^
 
@@ -117,6 +123,12 @@ Validation
 
 The solver has been tested on benchmark problems of the US National Tsunami Hazard Mitigation Program (NTHMP), with the default settings of this page.
 The error is the root-mean-square difference with the laboratory measurements, divided by the range of the measured signal.
+
+.. figure:: ./figures/nonhydrostatic_nthmp_validation.png
+   :width: 800px
+   :align: center
+
+   NTHMP benchmarks BP04 and BP05, hydrostatic (grey) and non-hydrostatic (blue) runs against the laboratory measurements (black). (a) Maximum runup of solitary waves on a plane beach. (b) Surface profiles of a breaking solitary wave (H/d = 0.30) at four instants, with the error of each run. (c) Mean error at seven gauges for a solitary wave on a composite beach with a vertical wall, for three wave heights. (d-f) Water level at gauge G6 for the three wave heights: the incident wave and its reflection from the wall. In the hydrostatic runs the waves steepen into bores that arrive too early; with the correction they keep their shape and timing.
 
 .. list-table::
    :header-rows: 1

@@ -743,9 +743,9 @@ contains
             endif
             !
             ! Effective bed for subgrid models with non-hydrostatics: zb = zs - V/A, the bed
-            ! consistent with the volume that continuity conserves (the bed level in the grid
-            ! file is not a valid conveyance bed). Bed slopes elsewhere stay frozen at their
-            ! initialization values.
+            ! consistent with the volume that continuity conserves (the subgrid tables give no
+            ! single bed level per cell). The non-hydrostatic solver takes the depth and the
+            ! bed-slope term from this zb every time step, so both follow the water level.
             !
             if (zb_effective) then
                !
