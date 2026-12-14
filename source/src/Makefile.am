@@ -98,6 +98,7 @@ libsfincs_la_SOURCES = \
         ../third_party_open/bicgstab/bicgstab_solver_ilu.f90 \
 	sfincs_nonhydrostatic.f90 \
 	sfincs_ncoutput_helpers.F90 \
+	sfincs_wave_statistics.f90 \
 	sfincs_ncoutput.F90 \
 	sfincs_output.f90 \
 	sfincs_momentum.f90 \

@@ -163,10 +163,6 @@ module sfincs_ncoutput
    !     his file.
    !     Called from: write_output (sfincs_output)
    !
-   !   get_hm0_zs(nm)
-   !     Hm0 from the running water-level variance in a cell, or the fill value.
-   !     Called from: ncoutput_update_map, ncoutput_update_his
-   !
    !   ncoutput_update_max(t, ntmaxout)
    !     Write the maximum-value fields to the map file.
    !     Called from: write_output (sfincs_output)
@@ -1385,6 +1381,7 @@ contains
    use sfincs_snapwave
    use snapwave_data, only: hmin
    use quadtree
+   use sfincs_wave_statistics, only: compute_hm0_zs_map
    !
    implicit none
    !
@@ -1539,15 +1536,9 @@ contains
    !
    if (store_hm0_zs) then
       !
-      !$acc update host(zs_variance, zs_variance_time)
-      !
       allocate(hm0_zs(np))
       !
-      do nm = 1, np
-         !
-         hm0_zs(nm) = get_hm0_zs(nm)
-         !
-      enddo
+      call compute_hm0_zs_map(hm0_zs)
       !
       call write_cell_var(map_file%ncid, map_file%hm0_zs_varid, hm0_zs, ntmapout)
       !
@@ -1578,6 +1569,7 @@ contains
    use sfincs_src_structures, only: nr_src_structures, src_struc_q_now, src_struc_breach_width, src_struc_type, structure_dike_breach, src_struc_fraction_open
    use sfincs_discharges,     only: qtsrc, nr_discharge_points
    use sfincs_urban_drainage, only: nr_urban_drainage_zones, urban_drainage_q_total
+   use sfincs_wave_statistics, only: compute_hm0_zs_points
    !
    implicit none
    !
@@ -1630,15 +1622,7 @@ contains
       !
       if (store_hm0_zs) then
          !
-         !$acc update host(zs_variance, zs_variance_time)
-         !
-         hm0_zs_obs = FILL_VALUE
-         !
-         do iobs = 1, nobs
-            !
-            if (nmindobs(iobs) > 0) hm0_zs_obs(iobs) = get_hm0_zs(nmindobs(iobs))
-            !
-         enddo
+         call compute_hm0_zs_points(nmindobs, hm0_zs_obs, nobs)
          !
          NF90(nf90_put_var(his_file%ncid, his_file%hm0_zs_varid, hm0_zs_obs, (/1, nthisout/)))
          !
@@ -1798,51 +1782,6 @@ contains
    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!   
    !
 
-   !
-   !
-   real*4 function get_hm0_zs(nm)
-      !
-      ! Hm0 = 4 * sqrt(running variance of zs) in a cell (storehm0zs). The fill
-      ! value is returned for inactive cells, for cells that are dry now (like
-      ! zs in the map output), and during the spin-up of the filters: until the
-      ! cell has been wet for 2 * hm0zs_filter_time.
-      !
-      ! Input:
-      !   nm         : cell index
-      !
-      ! Returns:
-      !   get_hm0_zs : Hm0 wave height [m], or FILL_VALUE
-      !
-      ! Called from: ncoutput_update_map, ncoutput_update_his (sfincs_ncoutput)
-      !
-      use sfincs_data
-      !
-      implicit none
-      !
-      integer, intent(in) :: nm
-      !
-      real*4              :: hloc
-      !
-      get_hm0_zs = FILL_VALUE
-      !
-      if (subgrid) then
-         !
-         hloc = zs(nm) - subgrid_z_zmin(nm)
-         !
-      else
-         !
-         hloc = zs(nm) - zb(nm)
-         !
-      endif
-      !
-      if (kcs(nm) > 0 .and. hloc > huthresh .and. zs_variance_time(nm) >= 2 * hm0zs_filter_time) then
-         !
-         get_hm0_zs = 4 * sqrt(zs_variance(nm))
-         !
-      endif
-      !
-   end function get_hm0_zs
-   !
    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
    !
    subroutine ncoutput_update_max(t,ntmaxout)
@@ -2269,7 +2208,6 @@ contains
         NF90(nf90_put_att(ncid, varid, 'storetwet',logical2int(store_twet)))
         NF90(nf90_put_att(ncid, varid, 'storehm0zs',logical2int(store_hm0_zs)))
         NF90(nf90_put_att(ncid, varid, 'hm0zs_filter_time',hm0zs_filter_time))
-        NF90(nf90_put_att(ncid, varid, 'hm0zs_update_interval',hm0zs_update_interval))
         NF90(nf90_put_att(ncid, varid, 'storehsubgrid',logical2int(store_hsubgrid)))
         NF90(nf90_put_att(ncid, varid, 'twet_threshold',twet_threshold))
         NF90(nf90_put_att(ncid, varid, 'store_tsunami_arrival_time',logical2int(store_tsunami_arrival_time)))
