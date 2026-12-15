@@ -53,6 +53,7 @@ libsfincs_la_SOURCES = \
 	sfincs_timers.f90 \
 	sfincs_omp.F90 \
 	sfincs_log.f90 \
+	sfincs_nonhydrostatic.f90 \
 	sfincs_date.f90 \
 	sfincs_read.f90 \
 	sfincs_spiderweb.f90 \
@@ -60,7 +61,7 @@ libsfincs_la_SOURCES = \
 	../third_party_open/utils/geometry.f90 \
 	../third_party_open/utils/hpsort_eps.f90 \
 	sfincs_error.f90 \
-	sfincs_quadtree.f90 \
+	sfincs_quadtree.F90 \
 	sfincs_ncinput.F90 \
 	sfincs_vegetation.f90 \
 	snapwave/interp.F90 \
@@ -75,7 +76,7 @@ libsfincs_la_SOURCES = \
 	snapwave/snapwave_RFtable.f90 \
 	snapwave/snapwave_vegetation.f90 \
 	snapwave/snapwave_solver.f90 \
-	sfincs_initial_conditions.f90 \
+	sfincs_initial_conditions.F90 \
 	sfincs_boundaries.f90 \
 	sfincs_crosssections.f90 \
 	sfincs_discharges.f90 \
@@ -89,6 +90,7 @@ libsfincs_la_SOURCES = \
 	sfincs_infiltration.f90 \
 	sfincs_continuity.f90 \
 	sfincs_domain.f90 \
+	sfincs_bed_update.f90 \
 	sfincs_structures.f90 \
 	sfincs_obspoints.f90 \
 	sfincs_runup_gauges.f90 \
@@ -96,8 +98,6 @@ libsfincs_la_SOURCES = \
 	sfincs_snapwave.f90 \
 	../third_party_open/utils/deg2utm.f90 \
 	sfincs_meteo.f90 \
-        ../third_party_open/bicgstab/bicgstab_solver_ilu.f90 \
-	sfincs_nonhydrostatic.f90 \
 	sfincs_ncoutput_helpers.F90 \
 	sfincs_ncoutput.F90 \
 	sfincs_output.f90 \

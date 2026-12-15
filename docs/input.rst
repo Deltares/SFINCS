@@ -207,12 +207,17 @@ Mask file
 ^^^^^
 
 To distinguish active from inactive areas and cells where boundary conditions need to be forced, a mask file needs to be supplied.
-This mask indicates for every cell whether it is an inactive cell (msk=0), active cell (msk=1), boundary cell (msk=2) or outflow boundary cell msk=3).
+This mask indicates for every cell whether it is an inactive cell (msk=0), active cell (msk=1), water level boundary cell (msk=2), outflow boundary cell (msk=3), downstream river boundary cell (msk=5) or Neumann boundary cell (msk=6).
 Setting the value per cell allows great flexibility in optimising the model domain and thereby reducing the computational runtime as much as possible.
 Cells with a value of 0 are inactive and no fluxes from/to these cells are calculated.
 If boundary water levels are supplied, these are only forced to the cells with a value of 2. 
 At outflow cells (msk=3), the water level is not forced, but water depth at that cell is artificially kept at zero (no water).
 Cells with a value of 1 are normal active cells, where the water level is calculated and fluxes are calculated to/from these cells.
+At downstream river boundary cells (msk=5), the water level is taken from an internal point in the model, corrected for the river slope; these cells require a 'bdrfile'.
+At Neumann boundary cells (msk=6), a zero water level gradient is imposed: the water level is taken from the neighbouring active cell (msk=1), and no input file is needed.
+A Neumann cell without an open face to an active cell (msk=1) is made inactive, with a warning.
+Neumann cells are meant for straight boundaries, where each cell has one open face to an active cell: with more than one (a staircase boundary, or a coarse Neumann cell next to two finer active cells in a quadtree grid), the zero gradient is only imposed at one of the faces and SFINCS gives a warning.
+Any other positive mask value (including 4, which SFINCS uses internally for wave maker cells) stops the model with an error.
 The file can be made with the HydroMT-SFINCS function 'mask.create_active' to define what cells should be active.
 And afterwards with the function 'mask.create_boundary' to define of the active cells which ones are boundary or outflow cells.
 
@@ -824,6 +829,47 @@ This currently entails 'type 1', meaning both the water level, fluxes and mean v
 
 	# Second simulation: start from that restart file
 	sf.config.set("rstfile", "../simulation_01/sfincs.rst")
+
+Bed level change during a simulation
+^^^^^
+
+The bed level can be changed while SFINCS is running, for instance to move a landslide over the bed or to apply the sea floor deformation of an earthquake over time.
+This is only possible when SFINCS is run from another program through its BMI (see e.g. the Python package 'xmipy'), added from SFINCS v2.5.1 onwards.
+It works on regular, subgrid and quadtree grids.
+
+.. figure:: ./figures_prs/pr475_bed_level_change.png
+   :width: 800px
+   :align: center
+
+   The calling program changes the bed, SFINCS lifts the water surface with it (smoothed over about one water depth, with the same volume), and the wave spreads in the following time steps.
+
+The calling program does the following:
+
+.. code-block:: text
+
+	1) once, after 'initialize':    set_logical("dzbext", 1)         switches the option on
+	                                get_value_ptr("dzbext")          array with one value per cell [m]
+
+	2) every time the bed changes:  write the change in bed level since the previous call into 'dzbext'
+	                                (positive = bed goes up), then call update_bed_level()
+
+	3) continue with 'update' for the next time step
+
+In 'update_bed_level' SFINCS moves the bed (the subgrid tables in subgrid mode) and lifts the water surface in the wet cells with it, so that the water volume is conserved.
+The calling program should therefore not change the water level itself. Dry cells follow the bed.
+Where the bed is given as a target level, compute the change against the bed level in SFINCS ('zb', or 'subgrid_z_zmin' in subgrid mode), which is stored in single precision.
+
+A change in bed level that is narrow compared with the water depth does not appear one-to-one at the water surface.
+SFINCS therefore smooths the lift of the water surface over a distance of 'movingbed_filter' times the water depth (default 0.8), while keeping its volume.
+With 'movingbed_filter = 0' the water surface follows the bed change exactly.
+
+With 'store_dynamic_bed_level = 1' the bed level 'zb' is written to the map file at every map output time.
+
+The waves that a landslide generates are short compared with the water depth; for those, combine the bed level change with the non-hydrostatic option (see 'User manual - Non-hydrostatic').
+
+**NOTE - 'update_bed_level' replaces the BMI function 'update_zbuv' of earlier versions**
+
+**NOTE - A restart file does not contain the changed bed level, so restarting a simulation in which the bed has moved is not supported**
 
 Model settings
 -----

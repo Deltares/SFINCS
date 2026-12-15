@@ -396,7 +396,9 @@ CONTAINS
    function convert_fewsdate(timein, timent, treftimefews, trefstr) result (timeout)
        !
        ! Convert FEWS netCDF times (minutes since the reference time in the file) to seconds
-       ! since tref.
+       ! since tref. The times are read and converted in real*8: minutes since 1970 are about
+       ! 3.0e7, which real*4 does not hold exactly, and the fraction of a minute has to be kept
+       ! (a series with a 10 s interval stored as minutes).
        !
        ! Input:
        !   timein       : times from the netCDF file [minutes since its reference time]
@@ -419,31 +421,31 @@ CONTAINS
        character*41 :: treftimefews
        character*15 :: trefstr
        !
-       integer ijul1, ijul2, itb, timent     
+       integer ijul1, ijul2, timent
        integer yyyy1,mm1,dd1,hh1,mn1,ss1,yyyy2,mm2,dd2,hh2,mn2,ss2, tmp
        integer*8 dtsec,sec1,sec2
        !
-       real*4, dimension(:),     allocatable :: timein             
-       real*4, dimension(:),     allocatable :: timeout       
-       !       
+       real*8, dimension(:), intent(in)  :: timein
+       real*8, dimension(:), allocatable :: timeout
+       !
        read(trefstr,'(I4,2I2,1X,3I2)')yyyy1,mm1,dd1,hh1,mn1,ss1
        !
-       ! Fews time input: minutes since 1970-01-01 00:00:00.0 +0000       
-       ! yyyy -  mm   -  dd      HH   :  MM   :  SS       
-       read(treftimefews, '(A14,I4,A1,I2,A1,I2,A1,I2,A1,I2,A1,I2)')tmp,yyyy2,tmp,mm2,tmp,dd2,tmp,hh2,tmp,mn2,tmp,ss2 !assume time in UTC, whole seconds 
+       ! Fews time input: minutes since 1970-01-01 00:00:00.0 +0000
+       ! yyyy -  mm   -  dd      HH   :  MM   :  SS
+       read(treftimefews, '(A14,I4,A1,I2,A1,I2,A1,I2,A1,I2,A1,I2)')tmp,yyyy2,tmp,mm2,tmp,dd2,tmp,hh2,tmp,mn2,tmp,ss2 !assume time in UTC, whole seconds
        !
        ijul1 = julian_date (yyyy1,mm1,dd1)
        ijul2 = julian_date (yyyy2,mm2,dd2)
        !
        sec1  = hh1*3600 + mn1*60 + ss1
        sec2  = hh2*3600 + mn2*60 + ss2
-       dtsec = (ijul2 - ijul1)*86400 + sec2 - sec1       
-       !       
+       dtsec = (ijul2 - ijul1)*86400 + sec2 - sec1
+       !
        allocate(timeout(timent))
        !
-       timeout = real((int(timein) * 60) + dtsec)  ! time from fews is in minutes, then correct for use wrt sfincs treftime
-       !       
-   end function      
+       timeout = timein * 60.0d0 + dtsec  ! time from fews is in minutes, then correct for use wrt sfincs treftime
+       !
+   end function
    !
    function convert_spw_nc_date(timein, timent, treftimefews, trefstr) result (timeout)
        !

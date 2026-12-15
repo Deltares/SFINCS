@@ -76,6 +76,7 @@ contains
       use sfincs_data
       use sfincs_date
       use sfincs_error
+      use sfincs_nonhydrostatic   ! nonh_* input parameters live in the solver module
       use sfincs_discharges,     only: srcfile, disfile, netsrcdisfile
       use sfincs_src_structures, only: drnfile, dkbfile
       !
@@ -85,6 +86,8 @@ contains
       integer*8          :: dtsec
       character(len=256) :: wmsigstr
       character(len=256) :: advstr
+      character(len=256) :: cbrtstr
+      logical            :: h73table                  ! removed keyword, only read to give a deprecation warning
       !
       iok = check_file_exists('sfincs.inp', 'SFINCS input file', .true.)
       !
@@ -143,7 +146,7 @@ contains
       call get_keyword(500, 'utmzone',                         utmzone,                         'nil')             ! UTM zone string (e.g. '17N')
       call get_keyword(500, 'epsg',                            epsg,                            0)                 ! EPSG integer code for the grid
       call get_keyword(500, 'epsg',                            epsg_code,                       'nil')             ! EPSG as string (fallback)
-      call get_keyword(500, 'advlim',                          advlim,                          1.0)               ! cap on advection term
+      call get_keyword(500, 'advlim',                          advlim,                          1.0)               ! cap on the acceleration by the advection term (m/s2); a value like 9999.9 is so high that it has no effect
       call get_keyword(500, 'slopelim',                        slopelim,                        9999.9)            ! cap on bed-slope water-level gradient
       call get_keyword(500, 'qinf_zmin',                       qinf_zmin,                       0.0)               ! minimum bed level for infiltration to apply (m)
       call get_keyword(500, 'btfilter',                        btfilter,                        60.0)              ! bathtub filter time scale (s)
@@ -202,19 +205,29 @@ contains
       call get_keyword(500, 'btrelax',                         btrelax,                         3600.0)            ! bathtub relaxation time (s)
       call get_keyword(500, 'wiggle_suppression',              wiggle_suppression,              .true.)            ! suppress spurious free-surface oscillations
       call get_keyword(500, 'structure_relax',                 structure_relax,                 10.0)              ! discharge relaxation time scale (s)
-      call get_keyword(500, 'wiggle_factor',                   wiggle_factor,                   0.1)               ! wiggle-suppression amplitude factor
-      call get_keyword(500, 'wiggle_threshold',                wiggle_threshold,                0.1)               ! wiggle-suppression trigger threshold
+      call get_keyword(500, 'wiggle_factor',                   wiggle_factor,                   0.1)               ! amplitude factor of the original limiter (used with wiggle_detect)
+      call get_keyword(500, 'wiggle_threshold',                wiggle_threshold,                0.1)               ! trigger threshold of the original limiter (used with wiggle_detect)
+      call get_keyword(500, 'wiggle_facmin',                   wiggle_facmin,                   0.1)               ! lower bound of the under-relaxation factor (-), 0 to 1 (only with wiggle_detect = 0)
+      call get_keyword(500, 'wiggle_detect',                   wiggle_detect,                   .true.)            ! wiggle suppression method: 1 = original limiter, 0 = under-relaxation with the wet fraction
+      call get_keyword(500, 'cbrt',                            cbrtstr,                         'exact')           ! cube root hu**(1/3) in the friction term ('exact', or 'fast' = approximation, at most 0.13 % too high)
       call get_keyword(500, 'uvlim',                           uvlim,                           10.0)              ! clipping velocity for momentum (m/s)
       call get_keyword(500, 'uvmax',                           uvmax,                           1000.0)            ! error-trigger velocity for momentum (m/s)
       call get_keyword(500, 'friction2d',                      friction2d,                      .true.)            ! apply friction at every UV point (true) or cell-wise (false)
-      call get_keyword(500, 'advection_mask',                  advection_mask,                  .true.)            ! mask advection near dry cells
+      call get_keyword(500, 'advection_mask',                  advection_mask,                  .true.)            ! switch off advection at uv points next to open boundary and wave maker points
+      call get_keyword(500, 'advection_bank_correction',       advection_bank_correction,       .false.)           ! weight the partner faces in the advection stencil with their depth/flux ratio
       call get_keyword(500, 'nuviscfac',                       nuviscfac,                       100.0)             ! multiplier on nuvisc near "difficult" points
-      call get_keyword(500, 'nonh',                            nonhydrostatic,                  .false.)           ! enable non-hydrostatic pressure corrector
-      call get_keyword(500, 'nh_fnudge',                       nh_fnudge,                       0.9)               ! non-hydrostatic nudging factor
-      call get_keyword(500, 'nh_tstop',                        nh_tstop,                        -999.0)            ! non-hydrostatic stop time (s rel. tref); -999 = t1+999
-      call get_keyword(500, 'nh_tol',                          nh_tol,                          0.001)             ! non-hydrostatic solver tolerance
-      call get_keyword(500, 'nh_itermax',                      nh_itermax,                      100)               ! non-hydrostatic solver max iterations
-      call get_keyword(500, 'h73table',                        h73table,                        .false.)           ! tabulate h^(7/3) for friction
+      call get_keyword(500, 'nonhydrostatic',                  nonhydrostatic,                  .false.)           ! enable non-hydrostatic pressure correction
+      call get_keyword(500, 'nonh_fnudge',                     nonh_fnudge,                     1.0)               ! fraction of the non-hydrostatic correction applied to q and uv
+      call get_keyword(500, 'nonh_tstop',                      nonh_tstop,                      -999.0)            ! non-hydrostatic stop time (s rel. tref); -999 = t1+999
+      call get_keyword(500, 'nonh_tol',                        nonh_tol,                        0.01)              ! non-hydrostatic CG relative tolerance (scaled residual norm)
+      call get_keyword(500, 'nonh_itermax',                    nonh_itermax,                    100)               ! non-hydrostatic CG max iterations
+      call get_keyword(500, 'nonh_movingbed',                  nonh_movingbed,                  .false.)           ! add d(zb)/dt of the moving bed (dzbext) to the bottom kinematic condition
+      call get_keyword(500, 'nonh_filter',                     nonh_filter,                     0.5)               ! spatial 2dx filter weight on pnh; 0 = off
+      call get_keyword(500, 'nonh_brfr',                       nonh_brfr,                       0.5)               ! Froude breaking criterion |U|/sqrt(gD); 0 = no breaking
+      call get_keyword(500, 'nonh_treform',                    nonh_treform,                    1.0)               ! breaking reformation time scale (s); 0 = instant recovery
+      call get_keyword(500, 'nonh_pade_beta',                  nonh_pade_beta,                  0.04)              ! coefficient beta of the Pade-type dispersion correction
+      call get_keyword(500, 'h73table',                        h73table,                        .false.)           ! deprecated (look-up table for h^(7/3) removed), see cbrt
+      call get_keyword(500, 'movingbed_filter',                movingbed_filter,                0.8)               ! depth filter of the moving bed: Gaussian std = factor x depth; 0 = raw
       call get_keyword(500, 'rugdepth',                        runup_gauge_depth,               0.05)              ! runup gauge trigger depth (m)
       call get_keyword(500, 'wave_enhanced_roughness',         wave_enhanced_roughness,         .false.)           ! augment bed roughness with wave orbital velocity
       call get_keyword(500, 'use_bcafile',                     use_bcafile,                     .true.)            ! use tidal components from bca file
@@ -617,6 +630,31 @@ contains
          store_storagevolume = .false.
       endif
       !
+      ! Cube root in the friction term: exact (default) or fast approximation
+      !
+      cbrt_fast = .false.
+      !
+      if (trim(cbrtstr) == 'fast') then
+         !
+         cbrt_fast = .true.
+         call write_log('Info    : cube root in friction term : fast approximation', 0)
+         !
+      elseif (trim(cbrtstr) /= 'exact') then
+         !
+         write(logstr, *) 'Warning : cbrt option ', trim(cbrtstr), ' not recognized! Using default exact instead!'
+         call write_log(logstr, 1)
+         !
+      endif
+      !
+      ! The look-up table for hu**(7/3) (keyword h73table) has been removed
+      !
+      if (h73table) then
+         !
+         call write_log('Warning : keyword h73table is deprecated and ignored ! The look-up table for h^(7/3) has been removed. ' // &
+                        'Use cbrt = fast for a fast approximation instead. The simulation will continue.', 1)
+         !
+      endif
+      !
       if (advection) then
          !
          ! Default scheme is 1st-order upwind; 'original' keeps the legacy form.
@@ -634,14 +672,34 @@ contains
             call write_log(logstr, 1)
          endif
          !
+         if (advection_bank_correction .and. advection_scheme /= 1) then
+            !
+            ! The bank correction only exists in the upw1 scheme
+            !
+            call write_log('Warning : advection_bank_correction is only available with advection_scheme = upw1, and is not used!', 1)
+            !
+         endif
+         !
+      endif
+      !
+      ! Effective bed level. Subgrid models have no reliable per-cell zb, but the non-hydrostatic
+      ! solver needs one. With that combination zb is recomputed every step in sfincs_continuity
+      ! as zs - z_volume/area.
+      !
+      zb_effective = subgrid .and. nonhydrostatic
+      !
+      if (zb_effective) then
+         !
+         call write_log('Info    : subgrid: using effective bed level zb = zs - V/A (non-hydrostatic)', 0)
+         !
       endif
       !
       if (nonhydrostatic) then
          !
-         if (nh_tstop > 0.0) then
-            nh_tstop = t0 + nh_tstop
+         if (nonh_tstop > 0.0) then
+            nonh_tstop = t0 + nonh_tstop
          else
-            nh_tstop = t1 + 999.0
+            nonh_tstop = t1 + 999.0
          endif
          !
       endif
