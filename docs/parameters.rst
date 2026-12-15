@@ -317,6 +317,66 @@ More parameters for model input (only for advanced users)
 	  :default:		0
 	  :min:			0
 	  :max:			1
+	nonhydrostatic - added from SFINCS v2.5.1 onwards, replaces 'nonh'
+	  :description:		Turn on the non-hydrostatic pressure correction, for waves that are short compared with the water depth, such as landslide-generated waves and solitary waves on a beach. See 'User manual - Non-hydrostatic'.
+	  :units:		logical
+	  :default:		0
+	  :min:			0
+	  :max:			1
+	nonh_tol - added from SFINCS v2.5.1 onwards, replaces 'nh_tol' (default was 0.001)
+	  :description:		Convergence tolerance of the conjugate-gradient solver of the non-hydrostatic pressure (scaled residual norm).
+	  :units:		-
+	  :default:		0.01 - updated from SFINCS v2.5.1 onwards
+	  :min:			-
+	  :max:			-
+	nonh_itermax - added from SFINCS v2.5.1 onwards, replaces 'nh_itermax'
+	  :description:		Maximum number of iterations of the solver of the non-hydrostatic pressure per time step.
+	  :units:		-
+	  :default:		100
+	  :min:			1
+	  :max:			-
+	nonh_tstop - added from SFINCS v2.5.1 onwards, replaces 'nh_tstop'
+	  :description:		Time in seconds after tstart after which the non-hydrostatic correction is no longer applied. With the default (-999) it is applied during the whole simulation.
+	  :units:		s
+	  :default:		-999.0
+	  :min:			-
+	  :max:			-
+	nonh_fnudge - added from SFINCS v2.5.1 onwards, replaces 'nh_fnudge' (default was 0.9)
+	  :description:		Fraction of the non-hydrostatic correction that is applied to the velocities and fluxes (1 = full correction).
+	  :units:		-
+	  :default:		1.0 - updated from SFINCS v2.5.1 onwards
+	  :min:			0.0
+	  :max:			1.0
+	nonh_pade_beta - added from SFINCS v2.5.1 onwards
+	  :description:		Coefficient beta of the dispersion correction in the non-hydrostatic pressure equation. With 0.04 the linear wave speed is within about 3 % of the exact value up to kh = 6. 0 gives the [0/2] Pade approximant of the exact dispersion relation, 1/15 the [2/2] approximant.
+	  :units:		-
+	  :default:		0.04
+	  :min:			0.0
+	  :max:			0.0667
+	nonh_filter - added from SFINCS v2.5.1 onwards
+	  :description:		Weight of a filter that removes grid-scale (2 dx) oscillations from the non-hydrostatic pressure after each solve; 0 = no filter.
+	  :units:		-
+	  :default:		0.5
+	  :min:			0.0
+	  :max:			1.0
+	nonh_brfr - added from SFINCS v2.5.1 onwards
+	  :description:		Breaking criterion: the non-hydrostatic pressure is switched off in a cell where the Froude number abs(U)/sqrt(g*D) exceeds nonh_brfr, and switched on again when it has dropped below 0.3 * nonh_brfr; 0 = no breaking.
+	  :units:		-
+	  :default:		0.5
+	  :min:			0.0
+	  :max:			-
+	nonh_treform - added from SFINCS v2.5.1 onwards
+	  :description:		Time over which the non-hydrostatic pressure comes back after breaking; 0 = at once.
+	  :units:		s
+	  :default:		1.0
+	  :min:			0.0
+	  :max:			-
+	nonh_movingbed - added from SFINCS v2.5.1 onwards
+	  :description:		Add the rate of change of the bed level of a bed change through the BMI ('dzbext') to the non-hydrostatic pressure equation. The water surface is always lifted with the bed, also without this option. For landslides 0 is recommended.
+	  :units:		logical
+	  :default:		0
+	  :min:			0
+	  :max:			1
 	structure_relax
 	  :description:		Relaxation time constant for drainage structure discharges: the discharge follows the structure formula with a first-order lag of about structure_relax seconds (alpha = dt / (structure_relax + dt)). 0 disables the relaxation.
 	  :units:		s
@@ -427,6 +487,13 @@ More parameters for model input (only for advanced users)
 	  :min:			2 values
 	  :max:			-	  
 	
+	movingbed_filter - added from SFINCS v2.5.1 onwards
+	  :description:		Width factor of the depth filter applied to an external bed increment before the free surface is lifted with it (and before it is used as the non-hydrostatic moving-bed source). Gaussian with a standard deviation of movingbed_filter times the mean depth of the moving cells (Kajiura-type attenuation); 0 = raw increment, no filter.
+	  :units:		-
+	  :default:		0.8
+	  :min:			0.0
+	  :max:			-
+	
 Different parameters influencing the given output by SFINCS can be changed, see below. 
 
 Parameters for model output
@@ -510,6 +577,14 @@ Parameters for model output
 	  :description:		Flag to turn on writing away duration that a cell was wet during simulation (storetwet = 1)
 	  :units:		-
 	  :default:		0	  
+	storehm0zs - added from SFINCS v2.5.1 onwards
+	  :description:		Flag to turn on writing away the significant wave height Hm0 = 4*sqrt(variance of zs) on 'dtmapout' and 'dthisout' interval (storehm0zs = 1), e.g. to determine the wave height behind a wave maker. Requires netcdf output. The variance is a running (exponentially filtered) variance around the slowly varying water level, so incident and infragravity waves are included, while the tide and slow setup changes are largely removed. That level is filtered twice, because a single filter lags behind the tide and the lag would be counted as waves. The variance is updated every time step, so the waves are sampled as finely as the model resolves them, whatever their period. Only time steps where the cell is wet (water depth above 'huthresh') are used. Values are only written after a spin-up of 2 * 'hm0zs_filter_time' (1 hour with the default, if the cell is always wet), and are recommended after 3 * 'hm0zs_filter_time' or later, see 'hm0zs_filter_time'. The spin-up starts again after a restart. When the simulation starts with a rising or falling tide, Hm0 can be too high at first (that effect fades during the following filter times). A cell that becomes wet again continues from its values before it fell dry.
+	  :units:		-
+	  :default:		0
+	hm0zs_filter_time - added from SFINCS v2.5.1 onwards
+	  :description:		Time scale of the exponential filters for 'storehm0zs', independent of 'wavemaker_filter_time'. This is not the length of an averaging window: the variance starts at 0 and builds up gradually. For steady waves, Hm0 is in theory about 20% too low after 1 filter time, 7% after 2 and 3% after 3. Hm0 is therefore only written once a cell has been wet for 2 * 'hm0zs_filter_time' in total, and values after 3 * 'hm0zs_filter_time' or later are recommended. With the default of 1800 s, for a cell that is always wet, output starts 1 hour after the start of the simulation, and values are recommended from 1.5 hours. With 900 s, this is 30 and 45 minutes. A longer time scale gives less random scatter in Hm0, but a longer spin-up and a slower response to changing waves. It should be long compared to the infragravity wave period and short compared to the tidal period. Use a smaller value for short simulations.
+	  :units:		s
+	  :default:		1800.0
 	storevel
 	  :description:		Flag to turn on writing away velocities on 'dtmapout' interval during simulation (storevel = 1)
 	  :units:		-
@@ -559,6 +634,10 @@ Parameters for model output
 	  :description:		Flag to turn on writing away the maximum water volume 'zvolmax' in subgrid cells on 'dtmaxout' interval during simulation (storezvolmax = 1). Used for improved downscaling of flood maps. Only for subgrid models, and only if dtmaxout > 0.
 	  :units:		-
 	  :default:		1
+	store_dynamic_bed_level
+	  :description:		Flag to turn on writing away the bed level 'zb' on 'dtmapout' interval during simulation (store_dynamic_bed_level = 1), for bed levels that change during the run (e.g. set through the BMI 'dzbext' array). For subgrid mode 'zb' holds the minimum subgrid bed level per cell (z_zmin). Works for regular, subgrid and quadtree grids; the bed level at observation points (used for the water depth in sfincs_his.nc) follows the moving bed as well.
+	  :units:		-
+	  :default:		0
 	storestoragevolume
 	  :description:		Flag to turn on writing away storage volumes for the subgrid mode during simulation (storestoragevolume = 1)
 	  :units:		-

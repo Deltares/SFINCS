@@ -100,11 +100,11 @@
 				<File RelativePath="..\src\snapwave\snapwave_windsource.f90"/>
 			</Filter>
 			<File RelativePath="..\third_party_open\Delft3D\astro.f90"/>
-			<File RelativePath="..\third_party_open\bicgstab\bicgstab_solver_ilu.f90"/>
 			<File RelativePath="..\third_party_open\utils\deg2utm.f90"/>
 			<File RelativePath="..\third_party_open\utils\geometry.f90"/>
 			<File RelativePath="..\third_party_open\utils\hpsort_eps.f90"/>
 			<File RelativePath="..\src\sfincs_bathtub.f90"/>
+			<File RelativePath="..\src\sfincs_bed_update.f90"/>
 			<File RelativePath="..\src\sfincs_boundaries.f90"/>
 			<File RelativePath="..\src\sfincs_continuity.f90">
 			</File>
@@ -182,6 +182,7 @@
 			<File RelativePath="..\src\utils\sfincs_polygons.f90"/>
 			<File RelativePath="..\src\sfincs_urban_drainage.f90"/>
 			<File RelativePath="..\src\sfincs_wave_enhanced_roughness.f90"/>
+			<File RelativePath="..\src\sfincs_wave_statistics.f90"/>
 			<File RelativePath="..\src\sfincs_wavemaker.f90"/>
 		</Filter>
 	</Files>
