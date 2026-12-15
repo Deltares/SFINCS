@@ -266,7 +266,7 @@ module sfincs_lib
    write(logstr,'(a,i0,a,i0,a)')'---- Using ', omp_get_max_threads(), ' of ', omp_get_num_procs(), ' available threads ----'
    call write_log(logstr, 1)
    call set_openmp_wait_policy(logstr)
-   call write_log(logstr, 1)
+   call write_log(logstr, 0)
    call write_log('', 1)
    !
    call timer_start('simulation')

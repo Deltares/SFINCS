@@ -19,6 +19,12 @@ Hereafter SFINCS is closed off, ready to start a new simulation.
 
 Normally SFINCS runs using OpenMP, utilising all computing power of available cores (e.g. all 4).
 This does not make it efficient to runs multiple SFINCS runs in parallel, it is advised to just run multiple simulations in series.
+The number of threads is set with the environment variable 'OMP_NUM_THREADS'. Use at most one thread per physical core: with more (hyperthreading), a run is usually not faster.
+
+Between two parallel parts of the computation, the OpenMP threads keep spinning for a short time before they go to sleep. Waking a sleeping thread takes time, which slows down models with a small grid in particular.
+With the Intel compilers (the Windows executable and Intel builds on Linux), SFINCS sets this time to 200 ms. The setting is written to the log file at the start of the simulation.
+It can be changed with the environment variable 'KMP_BLOCKTIME' (in ms, or 'infinite') or 'OMP_WAIT_POLICY' ('active' or 'passive'); SFINCS then leaves the setting to the environment.
+With gfortran, SFINCS does not change the setting and leaves it to the OpenMP runtime.
 
 **Example**
 

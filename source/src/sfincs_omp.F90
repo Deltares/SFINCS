@@ -7,7 +7,7 @@ module sfincs_omp
    ! Subroutines / functions:
    !
    !   set_openmp_wait_policy(message)
-   !     Keep the worker threads spinning between parallel regions (Intel runtime).
+   !     Set how long the worker threads spin after a parallel region (Intel runtime).
    !     Called from: sfincs_initialize (sfincs_lib)
    !
    ! ------------ Copyright notice SFINCS ------------
@@ -44,36 +44,59 @@ contains
    !
    subroutine set_openmp_wait_policy(message)
       !
-      ! SFINCS enters thousands of short parallel regions per second. The Intel
-      ! OpenMP runtime puts its worker threads to sleep KMP_BLOCKTIME (200 ms by
-      ! default) after a region and wakes them through the operating system for
-      ! the next one; on small grids that costs more than the work itself.
-      ! Unless the user set KMP_BLOCKTIME or OMP_WAIT_POLICY, the threads are
-      ! told to keep spinning, the equivalent of KMP_BLOCKTIME=infinite. This is
-      ! a property of the runtime library the compiler links (libiomp5 for ifort
-      ! and ifx on every platform), not of the processor or the operating system.
-      ! gfortran's libgomp has no such call; set OMP_WAIT_POLICY=active there.
-      ! Spinning threads occupy their cores, so run one thread per physical core.
+      ! Set how long the OpenMP worker threads keep spinning after a parallel region before they
+      ! go to sleep (Intel runtime only), and report the setting.
+      !
+      ! SFINCS enters thousands of short parallel regions per second. A thread that sleeps has to
+      ! be woken through the operating system for the next region; on small grids that costs more
+      ! than the work itself. How long a thread spins first is KMP_BLOCKTIME. Its default in the
+      ! Intel runtime (libiomp5, linked by ifort and ifx) is 200 ms, but 0 ms on hybrid processors
+      ! (performance and efficiency cores), where the threads then sleep after every region.
+      ! Here it is set to 200 ms on every processor. The gaps between the regions of the time
+      ! loop are far shorter, so the threads stay awake during the computation and are released
+      ! 0.2 s after it stops, for instance between two update calls of a BMI program.
+      !
+      ! KMP_BLOCKTIME or OMP_WAIT_POLICY in the environment takes precedence. gfortran's libgomp
+      ! has no such call; set OMP_WAIT_POLICY=active there. Spinning threads occupy their cores,
+      ! so use at most one thread per physical core.
+      !
+      ! Output:
+      !   message : line for the log file with the wait policy in use
+      !
+      ! Called from: sfincs_initialize (sfincs_lib)
       !
 #if defined(__INTEL_COMPILER) || defined(__INTEL_LLVM_COMPILER)
-      use omp_lib, only: kmp_set_blocktime
+      use omp_lib, only: kmp_set_blocktime, kmp_get_blocktime
 #endif
       !
       implicit none
       !
       character(len=*), intent(out) :: message
       !
-      integer :: status_blocktime
-      integer :: status_wait_policy
-      !
-      ! 2 000 000 ms (33 minutes) is the largest value the Intel runtime accepts without an overflow
-      ! notice (it stores microseconds in a 32-bit integer); no gap between two parallel regions of a
-      ! SFINCS run comes anywhere near it, so the threads never sleep
-      !
-      integer, parameter :: blocktime_ms = 2000000
+      integer            :: status_blocktime
+      integer            :: status_wait_policy
+      integer, parameter :: blocktime_ms = 200
       !
       call get_environment_variable('KMP_BLOCKTIME',   status=status_blocktime)
       call get_environment_variable('OMP_WAIT_POLICY', status=status_wait_policy)
+      !
+#if defined(__INTEL_COMPILER) || defined(__INTEL_LLVM_COMPILER)
+      !
+      if (status_blocktime == 0 .or. status_wait_policy == 0) then
+         !
+         write(message,'(a,i0,a)') '---- OpenMP wait policy taken from the environment: threads spin ', &
+                                   kmp_get_blocktime(), ' ms after a parallel region ----'
+         !
+      else
+         !
+         call kmp_set_blocktime(blocktime_ms)
+         !
+         write(message,'(a,i0,a)') '---- OpenMP threads spin ', kmp_get_blocktime(), &
+                                   ' ms after a parallel region (KMP_BLOCKTIME) ----'
+         !
+      endif
+      !
+#else
       !
       if (status_blocktime == 0 .or. status_wait_policy == 0) then
          !
@@ -81,14 +104,11 @@ contains
          !
       else
          !
-#if defined(__INTEL_COMPILER) || defined(__INTEL_LLVM_COMPILER)
-         call kmp_set_blocktime(blocktime_ms)
-         message = '---- OpenMP threads keep spinning between parallel regions (KMP_BLOCKTIME 2000000 ms) ----'
-#else
          message = '---- OpenMP wait policy left to the runtime (set OMP_WAIT_POLICY=active for small grids) ----'
-#endif
          !
       endif
+      !
+#endif
       !
    end subroutine set_openmp_wait_policy
    !

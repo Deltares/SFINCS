@@ -26,6 +26,7 @@ Driver and data:
 | `sfincs_domain.f90` | Sets up the domain: process flags, mesh, bathymetry, boundaries, roughness, storage, vegetation, initial state. |
 | `sfincs_bed_update.f90` | Bed level change during the run (moving bed), driven through the BMI: moves the bed, lifts the water surface with the depth-filtered increment and updates the derived bed arrays. |
 | `sfincs_openacc.f90` | Copies arrays to and from the GPU at the start and end of the run. |
+| `sfincs_omp.F90` | OpenMP runtime settings: how long the worker threads spin after a parallel region (Intel runtime). |
 
 Solver:
 
