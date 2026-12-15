@@ -72,6 +72,7 @@ Output and utilities:
 | `sfincs_obspoints.f90`, `sfincs_crosssections.f90`, `sfincs_runup_gauges.f90` | Observation points, cross-sections and run-up gauges. |
 | `sfincs_log.f90`, `sfincs_error.f90`, `sfincs_timers.f90` | Log output (`write_log`), stopping with an error (`stop_sfincs`), timers. |
 | `sfincs_date.f90`, `sfincs_timestep_analysis.f90`, `utils/` | Date utilities, time-step analysis, polygon helpers. |
+| `sfincs_wave_statistics.f90` | Statistics of the waves resolved by SFINCS: Hm0 from the running water-level variance (`storehm0zs`). Holds its own arrays and copies them to the GPU itself. |
 
 `snapwave/` holds the SnapWave wave solver (LGPL). `source/third_party_open/` holds external code that is not modified.
 
@@ -88,7 +89,7 @@ Output and utilities:
    4. `initialize_boundaries`, `initialize_roughness`, `initialize_storage_volume`, `initialize_vegetation`.
    5. `initialize_hydro`: initial water levels and fluxes (including restart).
 4. Structures, boundary data, observation points, cross-sections, run-up gauges.
-5. Processes: `initialize_infiltration`, `initialize_discharges`, `initialize_src_structures`, `initialize_urban_drainage`, then non-hydrostatic, wave makers and bathtub when switched on.
+5. Processes: `initialize_infiltration`, `initialize_discharges`, `initialize_src_structures`, `initialize_urban_drainage`, `initialize_wave_statistics`, then non-hydrostatic, wave makers and bathtub when switched on.
 6. SnapWave coupling, when switched on.
 7. `initialize_output`.
 8. `deallocate_quadtree`: the quadtree neighbour arrays (`quadtree_md`, `quadtree_mu`, ...) are freed here. Code that needs them must run before this point.
@@ -109,6 +110,7 @@ A new process that has its own input is initialised in step 5. A new spatial fie
    1. `compute_fluxes` (`sfincs_momentum.f90`): fluxes at the uv points.
    2. Wave-maker fluxes, fluxes over structures (weirs, thin dams), non-hydrostatic correction.
    3. `update_continuity` (`sfincs_continuity.f90`): river discharges, drainage structures, infiltration and urban drainage add to `qsrc`; then the water levels are updated.
+   4. `update_wave_statistics` (`sfincs_wave_statistics.f90`), when `storehm0zs` is on: running water-level variance.
 7. `write_output` when output is due.
 
 Where a new term goes:

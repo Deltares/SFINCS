@@ -129,6 +129,7 @@ module sfincs_data
       real*4 spw_merge_frac
       real*4 tsunami_arrival_threshold
       real*4 dtwave
+      real*4 hm0zs_filter_time
       real*4 horton_kr_kd
       real*4 btrelax
       real*4 structure_relax
@@ -243,6 +244,7 @@ module sfincs_data
       logical       :: store_t_zsmax
       logical       :: store_velocity
       logical       :: store_twet
+      logical       :: store_hm0_zs
       logical       :: store_hsubgrid
       logical       :: store_hmean      
       logical       :: store_river_discharge

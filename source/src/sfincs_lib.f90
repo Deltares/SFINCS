@@ -77,6 +77,7 @@ module sfincs_lib
    use sfincs_log
    use sfincs_timers
    use sfincs_timestep_analysis
+   use sfincs_wave_statistics
    !
    implicit none
    !
@@ -185,6 +186,8 @@ module sfincs_lib
    call initialize_src_structures()   ! Reads drn file (pumps / culverts / check valves / gates) and dkb file (dike breaches)
    !
    call initialize_urban_drainage()   ! Reads urb file (per-zone polygon drainage + outfall)
+   !
+   call initialize_wave_statistics()  ! Hm0 from the water-level variance (storehm0zs)
    !
    if (nonhydrostatic) then
       !
@@ -550,6 +553,14 @@ module sfincs_lib
          !
          call update_continuity(t, dt)
          !
+         if (store_hm0_zs) then
+            !
+            call timer_start('zs variance')
+            call update_wave_statistics(dt)
+            call timer_stop('zs variance')
+            !
+         endif
+         !
       endif   
       !
       ! OUTPUT
@@ -623,6 +634,8 @@ module sfincs_lib
    endif
    !
    call finalize_output(t, ntmaxout, tmaxout)
+   !
+   call finalize_wave_statistics()
    !
    call finalize_openacc() ! Exit data region
    !
