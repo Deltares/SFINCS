@@ -371,6 +371,12 @@ More parameters for model input (only for advanced users)
 	  :default:		1.0
 	  :min:			0.0
 	  :max:			-
+	nonh_movingbed - added from SFINCS v2.5.1 onwards
+	  :description:		Add the rate of change of the bed level of a bed change through the BMI ('dzbext') to the non-hydrostatic pressure equation. The water surface is always lifted with the bed, also without this option. For landslides 0 is recommended.
+	  :units:		logical
+	  :default:		0
+	  :min:			0
+	  :max:			1
 	structure_relax
 	  :description:		Relaxation time constant for drainage structure discharges: the discharge follows the structure formula with a first-order lag of about structure_relax seconds (alpha = dt / (structure_relax + dt)). 0 disables the relaxation.
 	  :units:		s
@@ -480,6 +486,13 @@ More parameters for model input (only for advanced users)
 	  :default:		0.001 0.0025 0.0015
 	  :min:			2 values
 	  :max:			-	  
+	
+	movingbed_filter - added from SFINCS v2.5.1 onwards
+	  :description:		Width factor of the depth filter applied to an external bed increment before the free surface is lifted with it (and before it is used as the non-hydrostatic moving-bed source). Gaussian with a standard deviation of movingbed_filter times the mean depth of the moving cells (Kajiura-type attenuation); 0 = raw increment, no filter.
+	  :units:		-
+	  :default:		0.8
+	  :min:			0.0
+	  :max:			-
 	
 Different parameters influencing the given output by SFINCS can be changed, see below. 
 
@@ -613,6 +626,10 @@ Parameters for model output
 	  :description:		Flag to turn on writing away the maximum water volume 'zvolmax' in subgrid cells on 'dtmaxout' interval during simulation (storezvolmax = 1). Used for improved downscaling of flood maps. Only for subgrid models, and only if dtmaxout > 0.
 	  :units:		-
 	  :default:		1
+	store_dynamic_bed_level
+	  :description:		Flag to turn on writing away the bed level 'zb' on 'dtmapout' interval during simulation (store_dynamic_bed_level = 1), for bed levels that change during the run (e.g. set through the BMI 'dzbext' array). For subgrid mode 'zb' holds the minimum subgrid bed level per cell (z_zmin). Works for regular, subgrid and quadtree grids; the bed level at observation points (used for the water depth in sfincs_his.nc) follows the moving bed as well.
+	  :units:		-
+	  :default:		0
 	storestoragevolume
 	  :description:		Flag to turn on writing away storage volumes for the subgrid mode during simulation (storestoragevolume = 1)
 	  :units:		-
