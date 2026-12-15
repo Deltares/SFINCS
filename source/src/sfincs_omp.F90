@@ -57,8 +57,8 @@ contains
       ! 0.2 s after it stops, for instance between two update calls of a BMI program.
       !
       ! KMP_BLOCKTIME or OMP_WAIT_POLICY in the environment takes precedence. gfortran's libgomp
-      ! has no such call; set OMP_WAIT_POLICY=active there. Spinning threads occupy their cores,
-      ! so use at most one thread per physical core.
+      ! has no such call and ignores KMP_BLOCKTIME; set OMP_WAIT_POLICY=active there. Spinning
+      ! threads occupy their cores, so use at most one thread per physical core.
       !
       ! Output:
       !   message : line for the log file with the wait policy in use
@@ -98,9 +98,11 @@ contains
       !
 #else
       !
-      if (status_blocktime == 0 .or. status_wait_policy == 0) then
+      ! KMP_BLOCKTIME is a setting of the Intel runtime only; other runtimes ignore it
+      !
+      if (status_wait_policy == 0) then
          !
-         message = '---- OpenMP wait policy taken from the environment (KMP_BLOCKTIME / OMP_WAIT_POLICY) ----'
+         message = '---- OpenMP wait policy taken from the environment (OMP_WAIT_POLICY) ----'
          !
       else
          !

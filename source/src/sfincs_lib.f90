@@ -76,7 +76,6 @@ module sfincs_lib
    use sfincs_openacc
    use sfincs_log
    use sfincs_timers
-   use sfincs_omp
    use sfincs_timestep_analysis
    !
    implicit none
@@ -132,9 +131,11 @@ module sfincs_lib
    !
    ! Called from: sfincs (main program), initialize (sfincs_bmi)
    !
+   use sfincs_omp, only: set_openmp_wait_policy
+   !
    integer :: ierr
    !
-   call open_log()   
+   call open_log()
    !
    error = 0 ! Error code. This is now only set to 1 in case of instabilities. Could also use other error codes, e.g. for missing files.
    !
