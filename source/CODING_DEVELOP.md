@@ -24,6 +24,7 @@ Driver and data:
 | `sfincs_data.f90` | All global variables: parameters, flags, grid and index arrays, model state. |
 | `sfincs_input.f90` | Reads `sfincs.inp` (`get_keyword`), with defaults. |
 | `sfincs_domain.f90` | Sets up the domain: process flags, mesh, bathymetry, boundaries, roughness, storage, vegetation, initial state. |
+| `sfincs_bed_update.f90` | Bed level change during the run (moving bed), driven through the BMI: moves the bed, lifts the water surface with the depth-filtered increment and updates the derived bed arrays. |
 | `sfincs_openacc.f90` | Copies arrays to and from the GPU at the start and end of the run. |
 
 Solver:
@@ -32,7 +33,7 @@ Solver:
 |---|---|
 | `sfincs_momentum.f90` | `compute_fluxes`: fluxes `q` and velocities `uv` at the uv points. Terms that act on the flow between cells go here. |
 | `sfincs_continuity.f90` | `update_continuity`: collects sources and sinks in `qsrc` and updates the water levels (regular or subgrid). |
-| `sfincs_nonhydrostatic.f90` | Non-hydrostatic pressure correction (regular grids only). |
+| `sfincs_nonhydrostatic.f90` | Non-hydrostatic pressure correction (regular and quadtree grids, also in subgrid mode). Holds its own keywords and the mask of the pressure solve; called once per time step after the momentum update. |
 | `sfincs_bathtub.f90` | Bathtub mode: water levels without solving the flow. |
 
 Grid and input:
@@ -61,7 +62,6 @@ Forcing and processes:
 | `sfincs_wavemaker.f90` | Wave makers along polylines. |
 | `sfincs_wave_enhanced_roughness.f90` | Wave-enhanced bed roughness. |
 | `sfincs_snapwave.f90` | Coupling with the SnapWave wave solver (`snapwave/`). |
-| `sfincs_advection_diffusion.f90` | Tracer advection and diffusion (experimental). |
 
 Output and utilities:
 
