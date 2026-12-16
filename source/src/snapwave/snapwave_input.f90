@@ -53,8 +53,9 @@ contains
    ! Called from: read_snapwave_boundary_data (sfincs_bathtub),
    !   couple_snapwave (sfincs_snapwave)
    !
-   use snapwave_data   
-   use sfincs_read   
+   use snapwave_data
+   use sfincs_read
+   use sfincs_error, only: stop_sfincs
    !
    implicit none
    !
@@ -155,6 +156,15 @@ contains
       !
       nr_sweeps = 4
       call write_log('SnapWave: Warning! nr_sweeps must be 1 or 4! Now set to 4.', 1)
+      !
+   endif
+   !
+   ! Only ig_opt 1 and 2 are implemented; any other value would silently switch off the IG source term
+   !
+   if (igwaves .and. ig_opt /= 1 .and. ig_opt /= 2) then
+      !
+      write(logstr,'(a,i0,a)')'Error ! snapwave_ig_opt = ', ig_opt, ' is not supported, use 1 (default) or 2 !'
+      call stop_sfincs(trim(logstr), 1)
       !
    endif
    !
