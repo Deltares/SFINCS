@@ -132,9 +132,11 @@ module sfincs_lib
    !
    ! Called from: sfincs (main program), initialize (sfincs_bmi)
    !
+   use sfincs_omp, only: set_openmp_wait_policy
+   !
    integer :: ierr
    !
-   call open_log()   
+   call open_log()
    !
    error = 0 ! Error code. This is now only set to 1 in case of instabilities. Could also use other error codes, e.g. for missing files.
    !
@@ -265,8 +267,10 @@ module sfincs_lib
    !
    call write_log('', 1)
    call write_log('---------- Starting simulation -----------', 1)
-   write(logstr,'(a,i0,a,i0,a)')'---- Using ', omp_get_max_threads(), ' of ', omp_get_num_procs(), ' available threads ----'   
+   write(logstr,'(a,i0,a,i0,a)')'---- Using ', omp_get_max_threads(), ' of ', omp_get_num_procs(), ' available threads ----'
    call write_log(logstr, 1)
+   call set_openmp_wait_policy(logstr)
+   call write_log(logstr, 0)
    call write_log('', 1)
    !
    call timer_start('simulation')
