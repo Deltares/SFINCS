@@ -148,6 +148,7 @@ module sfincs_src_structures
    private :: parse_structure_type, parse_direction, parse_shape, parse_operation, to_lower, check_required
    private :: convert_legacy_to_toml
    private :: write_src_structures_log_summary
+   private :: set_src_struc_inertia_and_sharing
    !
    ! Structure type codes
    !
@@ -181,6 +182,13 @@ module sfincs_src_structures
    ! converges smoothly to the inflow. Fixed constant, not user-tunable.
    !
    real*4, parameter :: donor_volume_fraction = 0.5
+   !
+   ! Lumped loss coefficient (entrance + exit) assumed when the barrel area
+   ! of a simple culvert is inferred from its flow coefficient:
+   ! A = C * sqrt(k / 2g). Only sets the inertia time scale, not the
+   ! steady discharge. Fixed constant, not user-tunable.
+   !
+   real*4, parameter :: culvert_simple_loss_coef = 1.5
    !
    ! Gate operation codes for rule-driven structures. Each rule sets a
    ! target gate position: open -> fraction 1.0, close -> 0.0, hold ->
@@ -244,11 +252,12 @@ module sfincs_src_structures
       ! opening_duration  - time (s) to go from closed to fully open
       ! closing_duration  - time (s) to go from open to fully closed
       ! flow_coef         - culvert_simple / check_valve / culvert flow coefficient
+      ! area              - culvert_simple barrel flow area (m2), inertia; 0 = infer from flow_coef
       ! height            - culvert barrel height (m, rectangular cross-section)
       ! diameter          - culvert barrel diameter (m, circular cross-section)
       ! invert_1          - culvert bed elevation at endpoint 1 (m)
       ! invert_2          - culvert bed elevation at endpoint 2 (m)
-      ! length            - culvert barrel length (m), friction loss
+      ! length            - culvert barrel length (m), friction loss and inertia; 0 = endpoint distance
       ! submergence_ratio - dike breach submergence threshold h_dn/h_up (-)
       !
       real :: q
@@ -258,6 +267,7 @@ module sfincs_src_structures
       real :: opening_duration
       real :: closing_duration
       real :: flow_coef
+      real :: area
       !
       ! Detailed-culvert geometry + losses, dike-breach submergence threshold
       !
@@ -340,6 +350,7 @@ module sfincs_src_structures
    !
    real*4, dimension(:), allocatable, public :: src_struc_q                  ! pump discharge
    real*4, dimension(:), allocatable, public :: src_struc_flow_coef          ! culvert_simple / check_valve / culvert flow coefficient
+   real*4, dimension(:), allocatable, public :: src_struc_area               ! culvert_simple barrel flow area (m2), inertia
    real*4, dimension(:), allocatable, public :: src_struc_width              ! gate / culvert width
    real*4, dimension(:), allocatable, public :: src_struc_sill_elevation     ! gate sill elevation
    real*4, dimension(:), allocatable, public :: src_struc_mannings_n         ! gate / culvert Manning's n
@@ -352,6 +363,12 @@ module sfincs_src_structures
    real*4, dimension(:), allocatable, public :: src_struc_invert_1           ! culvert bed elevation at endpoint 1 (m)
    real*4, dimension(:), allocatable, public :: src_struc_invert_2           ! culvert bed elevation at endpoint 2 (m)
    real*4, dimension(:), allocatable, public :: src_struc_length             ! culvert barrel length (m)
+   !
+   ! Number of structures attached to the busier of the two endpoint cells
+   ! (>= 1). Structures that share a cell share its donor volume, see
+   ! update_src_structures.
+   !
+   integer, dimension(:), allocatable, public :: src_struc_n_shared          ! (nr_src_structures)
    !
    ! Dike-breach submergence threshold
    !
@@ -604,6 +621,8 @@ contains
       allocate(src_struc_y_o2(nr_src_structures))
       allocate(src_struc_q(nr_src_structures))
       allocate(src_struc_flow_coef(nr_src_structures))
+      allocate(src_struc_area(nr_src_structures))
+      allocate(src_struc_n_shared(nr_src_structures))
       allocate(src_struc_width(nr_src_structures))
       allocate(src_struc_sill_elevation(nr_src_structures))
       allocate(src_struc_mannings_n(nr_src_structures))
@@ -647,6 +666,8 @@ contains
       src_struc_y_o2           = 0.0
       src_struc_q              = 0.0
       src_struc_flow_coef      = 1.0
+      src_struc_area           = 0.0
+      src_struc_n_shared       = 1
       src_struc_width          = 0.0
       src_struc_sill_elevation = 0.0
       src_struc_mannings_n     = 0.024
@@ -742,6 +763,7 @@ contains
          !
          src_struc_q(i)                 = src_structures(i)%q
          src_struc_flow_coef(i)         = src_structures(i)%flow_coef
+         src_struc_area(i)              = src_structures(i)%area
          src_struc_width(i)             = src_structures(i)%width
          src_struc_sill_elevation(i)    = src_structures(i)%sill_elevation
          src_struc_mannings_n(i)        = src_structures(i)%mannings_n
@@ -895,6 +917,8 @@ contains
       !
       drainage_structures = any(src_struc_type /= structure_dike_breach)
       !
+      call set_src_struc_inertia_and_sharing()
+      !
       ! Write the per-structure descriptive block to the log file.
       ! Emitted before the gate-position seeding so the per-gate init lines
       ! trail the structure block they annotate.
@@ -975,6 +999,95 @@ contains
    !
    !-----------------------------------------------------------------------------------------------------!
    !
+   subroutine set_src_struc_inertia_and_sharing()
+      !
+      ! Fill in what the inertial culvert update needs and count cell sharing.
+      !
+      ! Simple culverts: a zero length becomes the endpoint distance, a zero
+      ! area is inferred from the flow coefficient, Q = C * sqrt(dh) with
+      ! C = A * sqrt(2 g / k) and lumped loss coefficient k = culvert_simple_loss_coef.
+      !
+      ! src_struc_n_shared(i) is the number of structures attached to the
+      ! busier of the two endpoint cells of structure i (>= 1).
+      !
+      ! Structures with both endpoints in the same cell move no water and
+      ! get a warning.
+      !
+      ! Called from: initialize_src_structures (this module).
+      !
+      use sfincs_data
+      !
+      implicit none
+      !
+      integer                            :: istruc, nm_s1, nm_s2
+      integer, dimension(:), allocatable :: cell_count
+      !
+      allocate(cell_count(np))
+      !
+      cell_count = 0
+      !
+      do istruc = 1, nr_src_structures
+         !
+         nm_s1 = src_struc_nm_s1(istruc)
+         nm_s2 = src_struc_nm_s2(istruc)
+         !
+         if (nm_s1 > 0 .and. nm_s2 > 0) then
+            !
+            if (nm_s1 == nm_s2) then
+               !
+               ! Moves no water (skipped in update_src_structures) and does not
+               ! take a share of the donor volume of its cell
+               !
+               write(logstr,'(a,a,a)') 'Warning ! Both endpoints of structure "', trim(src_struc_name(istruc)), &
+                    '" are in the same grid cell; it moves no water'
+               call write_log(logstr, 0)
+               !
+            else
+               !
+               cell_count(nm_s1) = cell_count(nm_s1) + 1
+               cell_count(nm_s2) = cell_count(nm_s2) + 1
+               !
+            endif
+            !
+         endif
+         !
+         if (src_struc_type(istruc) == structure_culvert_simple) then
+            !
+            if (src_struc_length(istruc) <= 0.0) then
+               !
+               src_struc_length(istruc) = max(src_struc_distance(istruc), 1.0)
+               !
+            endif
+            !
+            if (src_struc_area(istruc) <= 0.0) then
+               !
+               src_struc_area(istruc) = src_struc_flow_coef(istruc) * sqrt(culvert_simple_loss_coef / (2.0 * g))
+               !
+            endif
+            !
+         endif
+         !
+      enddo
+      !
+      do istruc = 1, nr_src_structures
+         !
+         nm_s1 = src_struc_nm_s1(istruc)
+         nm_s2 = src_struc_nm_s2(istruc)
+         !
+         if (nm_s1 > 0 .and. nm_s2 > 0) then
+            !
+            src_struc_n_shared(istruc) = max(cell_count(nm_s1), cell_count(nm_s2), 1)
+            !
+         endif
+         !
+      enddo
+      !
+      deallocate(cell_count)
+      !
+   end subroutine set_src_struc_inertia_and_sharing
+   !
+   !-----------------------------------------------------------------------------------------------------!
+   !
    subroutine update_src_structures(t, dt)
       !
       ! Compute discharges through each drainage structure, accumulate them
@@ -1009,6 +1122,8 @@ contains
       real*4  :: h_up, h_dn, qq_sign
       real*4  :: d_bar, h_in, r_hyd, k_tot, q_in, q_out
       real*4  :: hgt, angle_seg, y_cen
+      real*4  :: inertia_coef, donor_volume, donor_q_max
+      integer :: nm_donor
       !
       real*4  :: crest_breach, width_breach, z_crest_breach, z_min_breach
       real*4  :: tstart_breach, tstart_widening, t_phase1_deepening
@@ -1021,7 +1136,7 @@ contains
       !$acc                        src_struc_nm_s1, src_struc_nm_s2, &
       !$acc                        src_struc_nm_o1, src_struc_nm_o2, &
       !$acc                        src_struc_type, src_struc_direction, src_struc_shape, &
-      !$acc                        src_struc_q, src_struc_flow_coef, &
+      !$acc                        src_struc_q, src_struc_flow_coef, src_struc_area, src_struc_n_shared, &
       !$acc                        src_struc_width, src_struc_sill_elevation, &
       !$acc                        src_struc_mannings_n, &
       !$acc                        src_struc_opening_duration, src_struc_closing_duration, &
@@ -1039,6 +1154,7 @@ contains
       !$acc                        rule_start, rule_length ) &
       !$acc              private( nm_s1, nm_s2, nm_o1, nm_o2, qq, k, iop, target_frac, &
       !$acc                       zs_o1, zs_o2, frac, wdt, mng, zsill, dist, dzds, hgate, qq0, alpha, &
+      !$acc                       inertia_coef, donor_volume, donor_q_max, nm_donor, &
       !$acc                       dh, a_eff, &
       !$acc                       h_up, h_dn, qq_sign, &
       !$acc                       d_bar, h_in, r_hyd, k_tot, q_in, q_out, &
@@ -1050,6 +1166,7 @@ contains
       !$omp parallel do &
       !$omp   private( nm_s1, nm_s2, nm_o1, nm_o2, qq, k, iop, target_frac, &
       !$omp            zs_o1, zs_o2, frac, wdt, mng, zsill, dist, dzds, hgate, qq0, alpha, &
+      !$omp            inertia_coef, donor_volume, donor_q_max, nm_donor, &
       !$omp            dh, a_eff, &
       !$omp            h_up, h_dn, qq_sign, &
       !$omp            d_bar, h_in, r_hyd, k_tot, q_in, q_out, &
@@ -1064,7 +1181,10 @@ contains
          nm_s1 = src_struc_nm_s1(istruc)
          nm_s2 = src_struc_nm_s2(istruc)
          !
-         if (nm_s1 > 0 .and. nm_s2 > 0) then
+         ! A structure with both end points in the same grid cell moves no water (see the
+         ! warning in set_src_struc_inertia_and_sharing) and is skipped
+         !
+         if (nm_s1 > 0 .and. nm_s2 > 0 .and. nm_s1 /= nm_s2) then
             !
             ! Ordered gate-rule list (any structure type).
             !
@@ -1174,18 +1294,38 @@ contains
                   !
                case(structure_culvert_simple)
                   !
-                  ! Bidirectional: Q = flow_coef * sign(dh) * sqrt(|dh|).
+                  ! Bidirectional culvert with barrel inertia,
+                  !    (L / (g A)) dQ/dt = dh - Q |Q| / C^2,
+                  ! whose steady state is the simple law Q = C * sign(dh) * sqrt(|dh|).
+                  ! Bates-type update with explicit head and implicit friction,
+                  ! K = g A / L (A inferred from C at init when not given):
+                  !    Q^{n+1} = (Q^n + K dt dh) / (1 + K dt |Q^n| / C^2)
+                  ! The quasi-steady law has an infinite slope dQ/ddh at dh = 0,
+                  ! so an explicit step flips sign every step once the two
+                  ! cells have equalised. With inertia the slope per step is
+                  ! K dt; the friction term is implicit and the donor limit
+                  ! caps Q, so the update cannot blow up. Q^n is the stored
+                  ! discharge after the common tail (fraction_open, direction
+                  ! filter, donor limit), so unscale by fraction_open as the
+                  ! gate does.
                   ! The legacy "check_valve" alias maps to direction_positive
                   ! in the parser; the direction filter in the common tail
                   ! below restricts the allowed sign when requested.
                   !
-                  if (zs(nm_s1) > zs(nm_s2)) then
+                  if (src_struc_flow_coef(istruc) > 0.0) then
                      !
-                     qq =  src_struc_flow_coef(istruc) * sqrt(zs(nm_s1) - zs(nm_s2))
+                     dh   = real(zs(nm_s1), 4) - real(zs(nm_s2), 4)
+                     frac = src_struc_fraction_open(istruc)
+                     qq0  = src_struc_q_now(istruc) / max(frac, 0.001)
+                     !
+                     inertia_coef = g * src_struc_area(istruc) / src_struc_length(istruc)
+                     !
+                     qq = (qq0 + inertia_coef * dt * dh) / &
+                          (1.0 + inertia_coef * dt * abs(qq0) / src_struc_flow_coef(istruc)**2)
                      !
                   else
                      !
-                     qq = -src_struc_flow_coef(istruc) * sqrt(zs(nm_s2) - zs(nm_s1))
+                     qq = 0.0
                      !
                   endif
                   !
@@ -1326,7 +1466,23 @@ contains
                      !
                      q_out = a_eff * sqrt(2.0 * g * abs(dh) / k_tot)
                      !
-                     qq = qq_sign * min(q_in, q_out)
+                     ! Barrel inertia, as for culvert_simple: Bates-type update
+                     ! with K = g a_eff / L and the outlet-control losses as
+                     ! implicit friction, Q |Q| = 2 g a_eff^2 |dh| / k_tot in
+                     ! steady state. Inlet control stays a hard cap. The
+                     ! inertia length is the barrel length, or the endpoint
+                     ! distance when no length is given (length = 0 means no
+                     ! friction loss, not a zero-length barrel).
+                     !
+                     frac = src_struc_fraction_open(istruc)
+                     qq0  = src_struc_q_now(istruc) / max(frac, 0.001)
+                     !
+                     inertia_coef = g * a_eff / max(src_struc_length(istruc), src_struc_distance(istruc), 1.0)
+                     !
+                     qq = (qq0 + inertia_coef * dt * dh) / &
+                          (1.0 + inertia_coef * dt * abs(qq0) * k_tot / (2.0 * g * a_eff * a_eff))
+                     !
+                     if (abs(qq) > q_in) qq = sign(q_in, qq)
                      !
                   endif
                   !
@@ -1481,35 +1637,35 @@ contains
             alpha = dt / (max(structure_relax, 0.0) + dt)
             qq = alpha * qq + (1.0 - alpha) * src_struc_q_now(istruc)
             !
-            ! Limit discharge to a fraction of the available volume in the donor
-            ! cell (endpoint 1 for qq > 0, endpoint 2 for qq < 0), see
-            ! donor_volume_fraction at the top of the module.
+            ! Limit the discharge to a fraction of the volume in the donor cell
+            ! (endpoint 1 for qq > 0, endpoint 2 for qq < 0), see
+            ! donor_volume_fraction at the top of the module. The fraction is
+            ! shared equally between the n_shared structures attached to the
+            ! cell, so that several structures cannot overdraw it together.
             !
-            if (subgrid) then
+            if (qq > 0.0) then
                !
-               if (qq > 0.0) then
-                  !
-                  qq = min(qq,  donor_volume_fraction * max(z_volume(nm_s1), 0.0) / dt)
-                  !
-               else
-                  !
-                  qq = max(qq, -donor_volume_fraction * max(z_volume(nm_s2), 0.0) / dt)
-                  !
-               endif
+               nm_donor = nm_s1
                !
             else
                !
-               if (qq > 0.0) then
-                  !
-                  qq = min(qq,  donor_volume_fraction * max((zs(nm_s1) - zb(nm_s1)) * cell_area(z_flags_iref(nm_s1)), 0.0) / dt)
-                  !
-               else
-                  !
-                  qq = max(qq, -donor_volume_fraction * max((zs(nm_s2) - zb(nm_s2)) * cell_area(z_flags_iref(nm_s2)), 0.0) / dt)
-                  !
-               endif
+               nm_donor = nm_s2
                !
             endif
+            !
+            if (subgrid) then
+               !
+               donor_volume = z_volume(nm_donor)
+               !
+            else
+               !
+               donor_volume = (real(zs(nm_donor), 4) - zb(nm_donor)) * cell_area(z_flags_iref(nm_donor))
+               !
+            endif
+            !
+            donor_q_max = donor_volume_fraction * max(donor_volume, 0.0) / (src_struc_n_shared(istruc) * dt)
+            !
+            if (abs(qq) > donor_q_max) qq = sign(donor_q_max, qq)
             !
             src_struc_q_now(istruc) = qq
             !
@@ -1559,11 +1715,12 @@ contains
       !    width = ... ; sill_elevation = ... ; mannings_n = ...   ! gate (mannings_n also culvert barrel)
       !    opening_duration = ... ; closing_duration = ...
       !    flow_coef = ...              ! culvert_simple / culvert flow coefficient
+      !    area = ...                   ! culvert_simple barrel flow area (m2) for the inertia; default inferred from flow_coef
       !    shape = "rectangular"                        ! culvert barrel shape, "rectangular" (default) or "circular"
       !    height = ...                                 ! culvert barrel height (m), rectangular only
       !    diameter = ...                               ! culvert barrel diameter (m), circular only
       !    invert_1 = ... ; invert_2 = ...              ! culvert invert elevations at src_1/src_2 ends
-      !    length = ...                                 ! culvert barrel length (m), Manning friction loss
+      !    length = ...                                 ! culvert barrel length (m), Manning friction loss (culvert) and inertia; default endpoint distance
       !    submergence_ratio = ...                      ! dike breach submergence threshold h_dn/h_up (-)
       !    [[src_structure.rule]]      ! optional, ordered list of gate control rules
       !    operation = "close"         !   one of "open" / "close" / "hold"
@@ -1878,6 +2035,7 @@ contains
          call get_value(tbl_struct, 'invert_1',          structures(i)%invert_1,          0.0,   stat=stat)
          call get_value(tbl_struct, 'invert_2',          structures(i)%invert_2,          0.0,   stat=stat)
          call get_value(tbl_struct, 'length',            structures(i)%length,            0.0,   stat=stat)
+         call get_value(tbl_struct, 'area',              structures(i)%area,              0.0,   stat=stat)
          !
          ! Barrel dimensions must be positive: a zero dimension gives a zero
          ! hydraulic radius and a NaN discharge in the culvert formulation.
@@ -2571,8 +2729,15 @@ contains
             !
             write(logstr,'(a22,1x,a)')              '  flow_coef          :',       trim(fmt_real(src_struc_flow_coef(i), 4))
             call write_log(logstr, 0)
+            write(logstr,'(a22,1x,a,a)')            '  area               :',       trim(fmt_real(src_struc_area(i), 4)), ' (m2)'
+            call write_log(logstr, 0)
+            write(logstr,'(a22,1x,a,a)')            '  length             :',       trim(fmt_real(src_struc_length(i), 4)), ' (m)'
+            call write_log(logstr, 0)
             !
          endif
+         !
+         write(logstr,'(a22,1x,i0)')                '  structures in cell :',       src_struc_n_shared(i)
+         call write_log(logstr, 0)
          !
          ! Direction filter (culvert_simple / culvert)
          !
