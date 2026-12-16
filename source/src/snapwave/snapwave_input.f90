@@ -60,8 +60,9 @@ contains
    ! Called from: read_snapwave_boundary_data (sfincs_bathtub),
    !   couple_snapwave (sfincs_snapwave)
    !
-   use snapwave_data   
-   use sfincs_read   
+   use snapwave_data
+   use sfincs_read
+   use sfincs_error, only: stop_sfincs
    !
    implicit none
    !
@@ -159,15 +160,23 @@ contains
    !
    ! Wave force formulation: dissipation (default) or radiation-stress gradients
    !
-   wave_force_radstress = .false.
-   !
-   if (trim(adjustl(wave_force_str)) == 'radstress' .or. trim(adjustl(wave_force_str)) == 'RADSTRESS') then
+   select case (trim(adjustl(wave_force_str)))
+      !
+   case ('dissipation')
+      !
+      wave_force_radstress = .false.
+      !
+   case ('radstress')
       !
       wave_force_radstress = .true.
       !
       call write_log('Info    : SnapWave wave force computed from radiation-stress gradients', 1)
       !
-   endif
+   case default
+      !
+      call stop_sfincs('Error ! snapwave_wave_force must be dissipation or radstress, found: '//trim(adjustl(wave_force_str)), 1)
+      !
+   end select
    !
    if (nr_sweeps /= 1 .and. nr_sweeps /= 4) then
       !
