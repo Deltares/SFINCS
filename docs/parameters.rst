@@ -436,7 +436,7 @@ More parameters for model input (only for advanced users)
 	  :min:			0
 	  :max:			1
 	snapwave_igfac_xi - added from SFINCS v2.5.1 onwards
-	  :description:		Parameter xi in the directional spreading reduction of snapwave_igfac_spreading. For now a tuning constant, not computed from the local bed slope and wave steepness: 0 works well for mild beaches, a larger value (e.g. 0.5 or 1.0) gives less reduction of the infragravity source term.
+	  :description:		Parameter xi in the directional spreading reduction of snapwave_igfac_spreading. In van Ormondt et al. (2021) xi is the surf similarity (Iribarren) parameter xi = tan(beta_sz) / sqrt(Hm0 / L0), with tan(beta_sz) the surf zone bed slope, Hm0 the offshore significant wave height and L0 = g * Tp**2 / (2 * pi) the deep water wave length. In SFINCS xi is for now a user-defined tuning constant, not computed from the local bed slope and wave steepness: 0 works well for mild beaches, a larger value (e.g. 0.5 or 1.0) gives less reduction of the infragravity source term.
 	  :units:		-
 	  :default:		0.0
 	  :min:			0
