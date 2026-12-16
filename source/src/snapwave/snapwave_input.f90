@@ -100,7 +100,7 @@ contains
    call get_keyword(500, 'snapwave_baldock_ratio_ig',       baldock_ratio_ig,     0.2)
    call get_keyword(500, 'snapwave_ig_opt',                 ig_opt,               1)
    call get_keyword(500, 'snapwave_iterative_srcig',        iterative_srcig,      .false.)                     ! Calculate IG source/sink term in the iterative loop (better, but potentially slower), or effectively based on previous timestep (faster, potential mismatch, default)
-   call get_keyword(500, 'snapwave_igfac_spreading',        igfac_spreading,      .true.)                      ! Reduce IG source term for directional spreading (van Ormondt et al., 2021), default on
+   call get_keyword(500, 'snapwave_igfac_spreading',        igfac_spreading,      .false.)                     ! Reduce IG source term for directional spreading (van Ormondt et al., 2021), default off
    call get_keyword(500, 'snapwave_igfac_xi',               igfac_xi,             0.0)                         ! Surf similarity parameter xi in the directional spreading reduction, f_D = exp(-0.048 * D**0.67 * (1 - tanh(0.51 * xi))), default 0 (spreading only, works for mild beaches); increase for less reduction
    !
    ! IG boundary conditions options:
