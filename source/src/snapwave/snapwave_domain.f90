@@ -367,8 +367,9 @@ contains
    SwE    = 0.0
    SwA    = 0.0
    DoverE = 0.0
-   windspreadfac = 0.0
    Hmx_ig = 0.0
+   !
+   windspreadfac    = 0.0
    fac_ig_spreading = 1.0
    !
    generate_upw = .true.
