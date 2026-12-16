@@ -2625,6 +2625,10 @@ contains
       !
    endif   
    !
+   ! States from a netCDF restart file that were given default values above
+   !
+   call apply_restart_states()
+   !
    end subroutine
 
 
