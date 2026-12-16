@@ -715,6 +715,14 @@ contains
          !
          bathtub_wave_setup = snapwave
          !
+         if (bathtub_snapwave .and. .not. snapwave) then
+            !
+            call write_log('Warning : bathtub_snapwave = 1 has no effect without snapwave = 1, SnapWave is not run', 1)
+            !
+            bathtub_snapwave = .false.
+            !
+         endif
+         !
          if (.not. bathtub_snapwave) snapwave = .false.
          if (.not. snapwave)         snapwavewind = .false.
          !
