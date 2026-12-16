@@ -99,7 +99,8 @@ contains
    call get_keyword(500, 'snapwave_alphaigfac',             alphaigfac,           1.0)                         ! Multiplication factor for IG shoaling source/sink term
    call get_keyword(500, 'snapwave_baldock_ratio_ig',       baldock_ratio_ig,     0.2)
    call get_keyword(500, 'snapwave_ig_opt',                 ig_opt,               1)
-   call get_keyword(500, 'snapwave_iterative_srcig',        iterative_srcig,      .false.)                     ! Calculate IG source/sink term in the iterative loop (better, but potentially slower), or effectively based on previous timestep (faster, potential mismatch, default)
+   call get_keyword(500, 'snapwave_relax_factor_srcig',     relax_factor_srcig,   1.0)                         ! underrelaxation factor for the IG source coefficient (set to 1.0 to disable)
+   call get_keyword(500, 'snapwave_coldnode_dissipation',   coldnode_dissipation, .false.)                     ! evaluate the dissipation terms of a cold node (first call, arriving wave front) from the inflow estimate (experimental)
    !
    ! IG boundary conditions options:
    call get_keyword(500, 'snapwave_use_herbers',            igherbers,            .true.)                      ! Calculate IG Hm0&Tp with Herbers (default), or use user defined values (false > then snapwave_eeinc2ig & snapwave_Tinc2ig are used)
@@ -136,12 +137,11 @@ contains
    !
    close(500)
    !
-   ! Herbers and iterative IG source term are only used when IG waves are on
+   ! Herbers is only used when IG waves are on
    !
    if (.not. igwaves) then
       !
-      igherbers       = .false.
-      iterative_srcig = .false.
+      igherbers = .false.
       !
    elseif (.not. igherbers) then
       !

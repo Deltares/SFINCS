@@ -296,6 +296,8 @@ module snapwave_data
    real*4                                    :: gamma_fac_br    ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point   
    real*4                                    :: shinc2ig        ! Ratio of how much of the calculated IG wave source term, is subtracted from the incident wave energy (0-1, 0=default)
    real*4                                    :: alphaigfac      ! Multiplication factor for IG shoaling source/sink term, default = 1.0
+   real*4                                    :: relax_factor_srcig ! underrelaxation factor for the IG source coefficient in the solver (set to 1.0 to disable)
+   logical                                   :: coldnode_dissipation ! evaluate the dissipation terms of a cold node from the inflow estimate (experimental, default false)
    real*4                                    :: eeinc2ig        ! ratio of incident wave energy as first estimate of IG wave energy at boundary
    real*4                                    :: Tinc2ig         ! ratio compared to period Tinc to estimate Tig 
    !
@@ -307,7 +309,6 @@ module snapwave_data
    logical                                   :: wind                ! switch whether include wind or not
    logical                                   :: vegetation          ! switch whether include veggie or not      
    logical                                   :: igherbers           ! IG Hm0&Tp at boundary from Herbers (true), or from snapwave_eeinc2ig & snapwave_Tinc2ig (false)
-   logical                                   :: iterative_srcig     ! IG source/sink term calculated in the iterative loop (true, bit slower), or based on previous timestep (false)
    real*4                                    :: crit
    integer                                   :: nr_sweeps
    !

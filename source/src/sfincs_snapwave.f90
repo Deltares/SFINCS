@@ -209,11 +209,6 @@ contains
    else   
       call write_log('SnapWave IG waves                  : no', 1)
    endif
-   if (iterative_srcig) then
-      call write_log('SnapWave implicit IG source term   : yes', 1)
-   else   
-      call write_log('SnapWave implicit IG source term   : no', 1)
-   endif
    if (igherbers) then 
       call write_log('SnapWave IG bc using Herbers       : yes', 1)
    else   
