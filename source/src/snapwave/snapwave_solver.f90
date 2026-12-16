@@ -222,6 +222,16 @@ contains
             !
          enddo
          !$omp end parallel do
+         !
+         ! Neumann nodes take cg_ig of their inner node, as cg in the sweep, so that the IG
+         ! energy copied to them is not amplified by cg_ig(Neumann) / cg_ig(inner)
+         !
+         do k = 1, no_nodes
+            !
+            if (neumannconnected(k) > 0) cg_ig(k) = cg_ig(neumannconnected(k))
+            !
+         enddo
+         !
       endif
       !
       ! Solve the directional wave energy balance on an unstructured grid
@@ -669,7 +679,11 @@ contains
    ! Local variables and arrays
    !
    integer, dimension(:), allocatable         :: ok                     ! mask for fully iterated points
-   integer, dimension(:), allocatable         :: ok_ig                  ! mask for fully iterated IG points   
+   integer, dimension(:), allocatable         :: ok_ig                  ! mask for fully iterated IG points
+   integer, dimension(:), allocatable         :: nofreeze               ! 1 if the node may not be flagged as converged yet (cold, or DoverE still relaxing)
+   integer                                    :: nnofreeze              ! number of nodes held back from the convergence flag
+   real*4                                     :: ek_nosink              ! estimate of the incident energy of the node from its inflow and the lagged DoverE [J/m2]
+   real*4                                     :: dovere_target          ! unrelaxed dissipation ratio of the node [1/s]
    real*4                                     :: dtheta                 ! directional resolution
    real*4                                     :: eemax                  ! maximum wave energy density   
    real*4                                     :: eemax_ig               ! maximum IG wave energy density
@@ -677,6 +691,10 @@ contains
    integer                                    :: sweep,iter            ! sweep number, number of iterations
    integer                                    :: k,k1,k2,count,kn,itheta ! counters (k is grid index)
    integer, dimension(:,:), allocatable       :: indx                   ! index for grid sorted per sweep direction
+   integer, dimension(:), allocatable         :: neu_start              ! first entry in neu_list for each inner node (last entry: neu_start(k + 1) - 1)
+   integer, dimension(:), allocatable         :: neu_list               ! Neumann nodes, grouped per inner node they are connected to
+   integer, dimension(:), allocatable         :: neu_next               ! next free entry in neu_list per inner node (only used to fill neu_list)
+   integer                                    :: ineu                   ! counter over neu_list
    real*4, dimension(:,:), allocatable        :: eeold               ! wave energy density, energy density previous iteration
    real*4, dimension(:,:), allocatable        :: eeold_ig            ! IG wave energy density, energy density previous iteration
    real*4, dimension(:), allocatable          :: Eold                   ! mean wave energy, previous iteration
@@ -707,6 +725,7 @@ contains
    real*4                                     :: rhog8
    real*4                                     :: Dfk
    real*4                                     :: Dwk
+   real*4                                     :: dtot                   ! sum of the dissipation terms at a node before scaling
    real*4                                     :: Ek
    real*4                                     :: Hk
    real*4                                     :: percok
@@ -742,6 +761,7 @@ contains
    waveps = 0.0001
    !
    allocate(ok(no_nodes)); ok=0
+   allocate(nofreeze(no_nodes)); nofreeze=0
    allocate(indx(no_nodes,4)); indx=0
    allocate(eeold(ntheta,no_nodes)); eeold=0.0
    allocate(dee(ntheta)); dee=0.0
@@ -783,6 +803,43 @@ contains
    allocate(ra(no_nodes)); ra=0.0
    allocate(srcig_local(ntheta,no_nodes)); srcig_local = 0.0
    !
+   ! Inverse of neumannconnected: for each inner node, the Neumann nodes connected to it
+   ! (entries neu_start(k) to neu_start(k + 1) - 1 of neu_list). Used to update the Neumann
+   ! nodes directly after their inner node in each sweep.
+   !
+   allocate(neu_start(no_nodes + 1)); neu_start = 0
+   allocate(neu_next(no_nodes))
+   !
+   do k = 1, no_nodes
+      !
+      if (neumannconnected(k) > 0) neu_start(neumannconnected(k) + 1) = neu_start(neumannconnected(k) + 1) + 1
+      !
+   enddo
+   !
+   neu_start(1) = 1
+   !
+   do k = 1, no_nodes
+      !
+      neu_start(k + 1) = neu_start(k + 1) + neu_start(k)
+      !
+   enddo
+   !
+   allocate(neu_list(max(neu_start(no_nodes + 1) - 1, 1))); neu_list = 0
+   neu_next = neu_start(1:no_nodes)
+   !
+   do k = 1, no_nodes
+      !
+      if (neumannconnected(k) > 0) then
+         !
+         neu_list(neu_next(neumannconnected(k))) = k
+         neu_next(neumannconnected(k))           = neu_next(neumannconnected(k)) + 1
+         !
+      endif
+      !
+   enddo
+   !
+   deallocate(neu_next)
+   !
    do itheta = 1, ntheta
       sinth(itheta) = sin(theta(itheta))
       costh(itheta) = cos(theta(itheta))
@@ -793,9 +850,10 @@ contains
    Dveg = 0.0
    F    = 0.0
    !
-   ok     = 0
-   indx   = 0
-   eemax  = maxval(ee)
+   ok       = 0
+   nofreeze = 0
+   indx     = 0
+   eemax    = maxval(ee)
    if (igwaves) then
       ok_ig   = 0
       eemax_ig = maxval(ee_ig)
@@ -959,8 +1017,13 @@ contains
                !
             endif
             !
-            Df(k) = Df(kn)
-            Dw(k) = Dw(kn)
+            ! Neumann nodes are not inner nodes and are skipped in the sweep, so DoverE and
+            ! Dveg are copied as well. The wave force scales Dw with DoverE after the solve.
+            !
+            Df(k)     = Df(kn)
+            Dw(k)     = Dw(kn)
+            Dveg(k)   = Dveg(kn)
+            DoverE(k) = DoverE(kn)
             !
          endif
          !
@@ -1119,10 +1182,41 @@ contains
             !
          endif
          !
+         ! Estimate of the energy the node obtains in this sweep from its upwind inflow and the
+         ! lagged dissipation ratio. A node is cold when its lagged energy is negligible compared
+         ! to this estimate (first SnapWave call, or a wave front that has not arrived yet).
+         !
+         ek_nosink = 0.0
+         !
+         do itheta = 1, ntheta
+            !
+            ek_nosink = ek_nosink + (oneoverdt * ee(itheta, k) + cgprev(itheta) * eeprev(itheta) / ds(itheta, k)) &
+                                  / (oneoverdt + cg(k) / ds(itheta, k) + DoverE(k))
+            !
+         enddo
+         !
+         ek_nosink = ek_nosink * dtheta
+         !
          ! Energy dissipation ratio (with under-relaxation)
          !
-         DoverE(k) = (1.0 - relax_factor_DoverE) * DoverE(k) &
-                   + relax_factor_DoverE * (Dwk + Dfk + Dvegk) / max(Ek, 1.0e-6)
+         dovere_target = (Dwk + Dfk + Dvegk) / max(Ek, 1.0e-6)
+         !
+         ! Do not let the node be flagged as converged while it is cold or while the relaxed
+         ! DoverE is still far from its target. The energy change of such a node is small
+         ! compared to the global maximum (the convergence measure), e.g. a shoreline node
+         ! that collapsed after the first-sweep overshoot, but its solution is not converged.
+         !
+         if (E(k) < 0.01 * ek_nosink .or. abs(dovere_target - DoverE(k)) > 0.1 * max(dovere_target, DoverE(k))) then
+            !
+            nofreeze(k) = 1
+            !
+         else
+            !
+            nofreeze(k) = 0
+            !
+         endif
+         !
+         DoverE(k) = (1.0 - relax_factor_DoverE) * DoverE(k) + relax_factor_DoverE * dovere_target
          !
          Df(k)   = Dfk
          Dw(k)   = Dwk
@@ -1141,7 +1235,7 @@ contains
             endif
             !
             DwT  = -c_dispT / (1.0 - ndissip) * (2.0 * pi) / sig(k)**2 * cg(k) * kwav(k) * DoverE(k)
-            DwAk = 1.0 / (2.0 * pi) * (E(k) * DwT + 2.0 * pi * Ak * DoverE(k))
+            DwAk = 1.0 / (2.0 * pi) * (Ek * DwT + 2.0 * pi * Ak * DoverE(k))
             !
             if (iter == 1) then
                DoverA(k) = DwAk / max(Ak, 1.0e-6)
@@ -1326,6 +1420,26 @@ contains
             !
          endif
          !
+         ! Copy the new energy directly to the Neumann nodes connected to this node. Energy then
+         ! travels along a Neumann boundary within one sweep, instead of one node per sweep
+         ! through the copy at the start of each sweep. With wind, cg is copied as well, since
+         ! cg(k) was updated in this sweep and the next inner node uses it as upwind group velocity.
+         !
+         do ineu = neu_start(k), neu_start(k + 1) - 1
+            !
+            kn           = neu_list(ineu)
+            ee(:, kn)    = ee(:, k)
+            ee_ig(:, kn) = ee_ig(:, k)
+            !
+            if (wind) then
+               !
+               aa(:, kn) = aa(:, k)
+               cg(kn)    = cg(k)
+               !
+            endif
+            !
+         enddo
+         !
       enddo
       !
       if (sweep==4) then
@@ -1338,12 +1452,22 @@ contains
             dee     = ee(:, k) - eeold(:, k)
             diff(k) = maxval(abs(dee))
             !
-            if (diff(k) / eemax < crit) then
+            if (diff(k) / eemax < crit .and. nofreeze(k) == 0) then
                ok(k) = 1
             endif
             !
          enddo
          !$omp end parallel do
+         !
+         ! A Neumann boundary node is not solved but copies its inner node at the start of each
+         ! sweep, so it has converged only when its inner node has. Otherwise it can be flagged
+         ! while its inner node is still recovering, and it then stops copying.
+         !
+         do k = 1, no_nodes
+            !
+            if (neumannconnected(k) /= 0) ok(k) = ok(neumannconnected(k))
+            !
+         enddo
          !
          ! Percentage of converged points
          !
@@ -1353,6 +1477,13 @@ contains
          ! Relative maximum error
          !
          error = maxval(diff) / eemax
+         !
+         nnofreeze = sum(nofreeze)
+         !
+         ! Number of nodes not converged and held back per iteration (uncomment for debugging)
+         !
+         !write(logstr,'(a,i8,a,i8)')'      nodes not converged: ', no_nodes - sum(ok), '   held back: ', nnofreeze
+         !call write_log(logstr, 0)
          !
          ! Check convergence of IG waves
          !
@@ -1470,7 +1601,7 @@ contains
    endif   
    !
    ! Update wave forces - depends on vegetation
-   !$omp parallel do schedule(static)
+   !$omp parallel do private(dtot) schedule(static)
    do k = 1, no_nodes
       !
       ! Compute some directionally integrated parameters for output
@@ -1483,6 +1614,45 @@ contains
          !else
          !   call baldock(rho, g, alfa, gamma, depth(k), H(k), Tp(k), 1, Dw(k), Hmx(k))
          !endif
+         !
+         ! Make the breaking dissipation consistent with the solved energy balance.
+         !
+         ! Dw(k) was stored in the sweep from the wave height before the solve, whereas the
+         ! solve removes DoverE(k) * E(k) from the balance (the dissipation is implicit in the
+         ! energy). Where the solution has not converged these differ. At nodes with a depth
+         ! just above hmin the pre-solve wave height can be many times Hmx, while the solved
+         ! wave height is a few cm. With the factor (H / Hmx)**baldock_exponent the pre-solve
+         ! breaking dissipation is then orders of magnitude larger than the energy flux that
+         ! arrives at the node, and the wave force Dw * k / sig below followed that value.
+         !
+         ! Dw(k) is therefore capped at its share of what the solve removed, which cannot
+         ! exceed the incoming energy flux. The share is taken from the pre-solve terms. The
+         ! cap only reduces Dw(k): where the solve removed more than the pre-solve terms
+         ! (e.g. because DoverE is under-relaxed), Dw(k) is left as it is. At converged
+         ! nodes nothing changes.
+         !
+         ! Only Dw(k) is scaled:
+         ! - Df(k) is not used after the solve (output only) and is left as it is, so at a
+         !   node that has not converged it can still belong to the pre-solve wave height.
+         ! - Dveg(k) is recomputed below from the solved wave height when vegetation is on.
+         !
+         ! Possible improvements:
+         ! - Store the solved dissipation per term in the sweep (DoverE split into its
+         !   breaking, friction and vegetation parts, times the solved energy), so that all
+         !   three are consistent with the output wave height and nothing needs scaling here.
+         ! - Compute the wave force from the gradients of the radiation stresses instead of
+         !   from the dissipation (F = -dSxx/dx - dSxy/dy, ...). The force then follows
+         !   from the solved energy field alone, includes the part that is not related to
+         !   dissipation (shoaling, refraction), and cannot exceed what the wave field holds.
+         !   That is where this should go in the end.
+         !
+         dtot = Dw(k) + Df(k) + Dveg(k)
+         !
+         if (dtot > 0.0) then
+            !
+            Dw(k) = Dw(k) * min(DoverE(k) * E(k) / dtot, 1.0)
+            !
+         endif
          !
          ! Update wave forces
          F(k) = Dw(k) * kwav(k) / sig(k) / rho / depth(k)

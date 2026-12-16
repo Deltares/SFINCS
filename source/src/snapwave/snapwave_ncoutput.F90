@@ -17,9 +17,9 @@ module snapwave_ncoutput
    !
    ! ------------ Copyright notice SnapWave ------------
    !
-   ! Copyright (C)  Dano Roelvink, IHE Delft, 2020-2026.
+   ! Copyright (C)  Stichting Deltares, 2022-2026.
    !
-   ! This file is part of SnapWave.
+   ! This file is part of SnapWave as coupled with SFINCS.
    !
    ! SnapWave is free software: you can redistribute it and/or modify
    ! it under the terms of the GNU Lesser General Public License as
@@ -32,12 +32,6 @@ module snapwave_ncoutput
    !
    ! You should have received a copy of the GNU Lesser General Public
    ! License along with SnapWave.  If not, see <http://www.gnu.org/licenses/>.
-   !
-   ! This file has been modified by Stichting Deltares for coupling
-   ! with SFINCS. The modifications are distributed under the same
-   ! licence (GNU Lesser General Public License version 2.1).
-   !
-   ! Modifications Copyright (C)  Stichting Deltares, 2021-2026.
    !
    ! contact: software@deltares.nl
    ! Stichting Deltares

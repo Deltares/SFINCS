@@ -177,7 +177,7 @@ module sfincs_continuity
    !
 ```
 
-**SnapWave licence block**: files in `source/src/snapwave/` are SnapWave code, licensed under LGPL-2.1 (Deltares' modifications included). Their module header ends with the block below instead, unchanged. Its first and last lines are the only banner lines allowed. SFINCS-specific coupling code belongs in GPL files outside this folder (e.g. `sfincs_snapwave.f90`) with the SFINCS block:
+**SnapWave licence block**: files in `source/src/snapwave/` are SnapWave code, licensed under LGPL-2.1 (Deltares' modifications included). Their module header ends with the block below instead, unchanged. Its first and last lines are the only banner lines allowed. SFINCS-specific coupling code belongs in GPL files outside this folder (e.g. `sfincs_snapwave.f90`) with the SFINCS block, or in the SnapWave input and output files that were written entirely at Deltares for SFINCS (`snapwave_input.f90`, `snapwave_ncinput.F90` and `snapwave_ncoutput.F90`, see the exception below). Those files may use SFINCS modules (e.g. `sfincs_ncinput`, `sfincs_log`). The block for all other files in this folder:
 
 ```fortran
    ! ------------ Copyright notice SnapWave ------------
@@ -364,7 +364,7 @@ Exception: `interp.F90` is largely XBeach's `interp.F90`, extended by Dano Roelv
    !
 ```
 
-Exception: `snapwave_ncinput.F90` was written entirely at Deltares. It gets this block instead:
+Exception: `snapwave_input.f90`, `snapwave_ncinput.F90` and `snapwave_ncoutput.F90` were written entirely at Deltares for SFINCS. They replace the input and output routines of the standalone SnapWave and share no code with them, and may use SFINCS modules (see above). They get this block instead, with the year the file was added to SFINCS as start year (2022 for `snapwave_input.f90` and `snapwave_ncoutput.F90`, 2024 for `snapwave_ncinput.F90`):
 
 ```fortran
    ! ------------ Copyright notice SnapWave ------------

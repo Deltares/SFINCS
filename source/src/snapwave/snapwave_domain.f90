@@ -44,7 +44,7 @@ module snapwave_domain
    !     Called from: not called (currently unused)
    !
    !   neuboundaries_light(x, y, msk, no_nodes, neumannconnected)
-   !     Find, for each Neumann boundary node, the nearest inner node it is connected to.
+   !     Find, for each Neumann boundary node, the inner node it is connected to.
    !     Called from: initialize_snapwave_domain (snapwave_domain)
    !
    !   read_snapwave_sfincs_mesh()
@@ -105,12 +105,14 @@ contains
    use snapwave_boundaries
    use snapwave_ncoutput   
    use interp
-   use sfincs_error      
+   use sfincs_error
    use quadtree
+   use snapwave_ncinput, only: read_netcdf_quadtree_to_snapwave
    !
    ! Local input variables
    !
    integer                                     :: k, j, k1, k2, nzs, ntp, inout
+   character(len=256)                          :: varname
    integer*4, dimension(:),     allocatable    :: indices
    real*8,    dimension(:),     allocatable    :: theta360d0 ! wave angles,sine and cosine of wave angles
    real*8,    dimension(:,:),   allocatable    :: ds360d0
@@ -265,17 +267,76 @@ contains
    allocate(SwA   (no_nodes))
    allocate(DoverE(no_nodes))   
    !
-   ! Spatially-uniform bottom friction coefficients
+   ! Bottom friction coefficients
    !
-   fw = fw0
+   fw    = fw0
    fw_ig = fw0_ig
    !
-   do k=1,no_nodes
-      if (zb(k) > rghlevland) then     
-         fw(k) = fw0 * fwratio
-         fw_ig(k) = fw0_ig * fwigratio           
+   if (snapwave_fwfile /= 'none') then
+      !
+      ! Spatially-varying bottom friction coefficients from netCDF quadtree file
+      !
+      write(logstr,'(a,a)')'Info    : reading SnapWave friction file ', trim(snapwave_fwfile)
+      call write_log(logstr, 0)
+      !
+      exists = check_file_exists(snapwave_fwfile, 'SnapWave friction file', .true.)
+      !
+      if (fwratio /= 1.0 .or. fwigratio /= 1.0) then
+         !
+         call write_log('Info    : snapwave_fw_ratio and snapwave_fwig_ratio are not applied when snapwave_fwfile is given', 0)
+         !
       endif
-   enddo   
+      !
+      varname = 'snapwave_fw'
+      call read_netcdf_quadtree_to_snapwave(snapwave_fwfile, varname, fw)
+      !
+      if (igwaves) then
+         !
+         ! IG friction is only needed (and required in the file) when IG waves are on
+         !
+         varname = 'snapwave_fwig'
+         call read_netcdf_quadtree_to_snapwave(snapwave_fwfile, varname, fw_ig)
+         !
+      endif
+      !
+      ! Friction factors must not be negative (NaN is already stopped by the reader)
+      !
+      if (any(fw < 0.0)) then
+         !
+         write(logstr,'(a,a,a,i0,a)')'SnapWave friction file ', trim(snapwave_fwfile), ' variable snapwave_fw has ', &
+                                     count(fw < 0.0), ' negative values at SnapWave nodes !'
+         call stop_sfincs(trim(logstr), 1)
+         !
+      endif
+      !
+      if (igwaves) then
+         !
+         if (any(fw_ig < 0.0)) then
+            !
+            write(logstr,'(a,a,a,i0,a)')'SnapWave friction file ', trim(snapwave_fwfile), ' variable snapwave_fwig has ', &
+                                        count(fw_ig < 0.0), ' negative values at SnapWave nodes !'
+            call stop_sfincs(trim(logstr), 1)
+            !
+         endif
+         !
+      endif
+      !
+   else
+      !
+      ! Spatially-uniform bottom friction coefficients, multiplied with a ratio above rgh_lev_land
+      !
+      do k = 1, no_nodes
+         !
+         if (zb(k) > rghlevland) then
+            !
+            fw(k)    = fw0 * fwratio
+            fw_ig(k) = fw0_ig * fwigratio
+            !
+         endif
+         !
+      enddo
+      !
+   endif
    !
    ! Initialization of reference tables
    !
@@ -1022,71 +1083,165 @@ contains
          
 
    subroutine neuboundaries_light(x, y, msk, no_nodes, neumannconnected)
-   !
-   ! Find, for each Neumann boundary node, the nearest inner node it is connected to.
-   !
-   ! Input:
-   !   x                : x coordinates of the nodes
-   !   y                : y coordinates of the nodes
-   !   msk              : node mask (1 = inner, 3 = Neumann boundary)
-   !   no_nodes         : number of grid nodes
-   !
-   ! Output:
-   !   neumannconnected : nearest inner node of each Neumann boundary node
-   !
-   ! Called from: initialize_snapwave_domain (snapwave_domain)
-   ! 
-   implicit none
-   !
-   integer, intent(in)                        :: no_nodes
-   real*8, dimension(no_nodes), intent(in)    :: x, y
-   integer*1, dimension(no_nodes), intent(in) :: msk   
-   integer, dimension(no_nodes), intent(out)  :: neumannconnected   
-   !
-   real    :: xgb, ygb, dst1, dst   
-   integer :: k, ib1, ic
-   !
-   ! Loop through all msk=3 cells and find their nearest msk=1 cell, save in 'neumannconnected'
-   !
-   do ic = 1, no_nodes    
       !
-      ! Loop through all grid points
+      ! Find, for each Neumann boundary node, the inner node it is connected to. In the solver
+      ! the Neumann node copies its wave energy from this node.
       !
-      if (msk(ic) == 3) then ! point ic is on the neumann boundary       
+      ! On the quadtree mesh, a Neumann node with exactly one open side (grid edge or inactive
+      ! neighbour) is connected to its inner neighbour on the opposite side, so normal to the
+      ! boundary. The nearest inner node is not used there: where the refinement level changes
+      ! along the boundary, the nearest inner node of the last coarse Neumann node is the fine
+      ! node diagonally inward. When that node lies downwave, it has the Neumann node as its
+      ! upwind point, so it takes its energy from itself and a shadow wedge forms downwave.
+      ! Corner nodes, and nodes without an inner neighbour on the inward side, are connected to
+      ! the nearest inner node.
+      !
+      ! Input:
+      !   x                : x coordinates of the nodes
+      !   y                : y coordinates of the nodes
+      !   msk              : node mask (1 = inner, 3 = Neumann boundary)
+      !   no_nodes         : number of grid nodes
+      !
+      ! Output:
+      !   neumannconnected : inner node connected to each Neumann boundary node (0 if none)
+      !
+      ! Called from: initialize_snapwave_domain (snapwave_domain)
+      !
+      use snapwave_data, only: index_quadtree_in_snapwave, index_snapwave_in_quadtree
+      use quadtree,      only: quadtree_md1, quadtree_md2, quadtree_mu1, quadtree_mu2, &
+                               quadtree_nd1, quadtree_nd2, quadtree_nu1, quadtree_nu2
+      !
+      implicit none
+      !
+      integer, intent(in)                        :: no_nodes
+      real*8, dimension(no_nodes), intent(in)    :: x, y
+      integer*1, dimension(no_nodes), intent(in) :: msk
+      integer, dimension(no_nodes), intent(out)  :: neumannconnected
+      !
+      real                   :: dst1, dst
+      integer                :: k, ib1, ic, ip, iside, iopen, iin, j
+      integer, dimension(2, 4) :: nbr
+      logical, dimension(4)  :: open_side
+      logical                :: use_quadtree
+      !
+      ! Side order: left, right, below, above; inward(i) is the side opposite to side i
+      !
+      integer, dimension(4), parameter :: inward = [2, 1, 4, 3]
+      !
+      ! Start with no connection, so that a Neumann node without any inner node keeps 0.
+      !
+      neumannconnected = 0
+      !
+      ! The neighbour search needs the quadtree neighbour arrays and the index maps between
+      ! quadtree and SnapWave nodes; without them only the nearest-node search is used.
+      !
+      use_quadtree = allocated(index_quadtree_in_snapwave) .and. allocated(index_snapwave_in_quadtree) &
+                     .and. allocated(quadtree_md1)
+      !
+      do ic = 1, no_nodes
          !
-         dst1 = 1.0e9
+         ! Only Neumann boundary nodes get a connected node.
+         !
+         if (msk(ic) /= 3) cycle
+         !
          ib1 = 0
-         !        
-         do k = 1, no_nodes 
-            !
-            if (msk(k) == 1) then
-               !
-               xgb = x(k)
-               ygb = y(k)          
-               !
-               dst = sqrt((x(ic) - xgb)**2 + (y(ic) - ygb)**2)
-               !
-               if (dst < dst1) then
-                  !
-                  ! Nearest point found
-  	               !
-                  dst1 = dst
-                  ib1  = k
-                  !
-               endif  
-            endif 
-         enddo
          !
-         if (ib1 > 0) then
+         if (use_quadtree) then
             !
-            neumannconnected(ic) = ib1
+            ! Collect the (up to two) quadtree neighbours on each side of the node, since a
+            ! coarse node can have two finer neighbours on one side.
             !
-         endif   
-         !     
-      endif
+            ip = index_quadtree_in_snapwave(ic)
+            !
+            nbr(1, 1) = quadtree_md1(ip)
+            nbr(2, 1) = quadtree_md2(ip)
+            nbr(1, 2) = quadtree_mu1(ip)
+            nbr(2, 2) = quadtree_mu2(ip)
+            nbr(1, 3) = quadtree_nd1(ip)
+            nbr(2, 3) = quadtree_nd2(ip)
+            nbr(1, 4) = quadtree_nu1(ip)
+            nbr(2, 4) = quadtree_nu2(ip)
+            !
+            ! Convert the neighbours to SnapWave node indices (0 for inactive cells) and mark a
+            ! side as open when it has no active neighbour at all.
+            !
+            do iside = 1, 4
+               do j = 1, 2
+                  !
+                  if (nbr(j, iside) > 0) nbr(j, iside) = index_snapwave_in_quadtree(nbr(j, iside))
+                  !
+               enddo
+               !
+               open_side(iside) = all(nbr(:, iside) <= 0)
+               !
+            enddo
+            !
+            if (count(open_side) == 1) then
+               !
+               ! A single open side means a straight boundary: find which side is open.
+               !
+               do iside = 1, 4
+                  !
+                  if (open_side(iside)) iopen = iside
+                  !
+               enddo
+               !
+               ! Connect to the first inner neighbour on the opposite side, so normal to the
+               ! boundary; if neither is an inner node, ib1 stays 0.
+               !
+               iin = inward(iopen)
+               !
+               do j = 1, 2
+                  !
+                  if (nbr(j, iin) > 0) then
+                     !
+                     if (msk(nbr(j, iin)) == 1) then
+                        !
+                        ib1 = nbr(j, iin)
+                        exit
+                        !
+                     endif
+                     !
+                  endif
+                  !
+               enddo
+               !
+            endif
+            !
+         endif
+         !
+         if (ib1 == 0) then
+            !
+            ! Regular mesh, corner node or no inner neighbour on the inward side: fall back on
+            ! the nearest inner node by searching all inner nodes.
+            !
+            dst1 = 1.0e9
+            !
+            do k = 1, no_nodes
+               !
+               if (msk(k) == 1) then
+                  !
+                  dst = sqrt((x(ic) - x(k))**2 + (y(ic) - y(k))**2)
+                  !
+                  if (dst < dst1) then
+                     !
+                     dst1 = dst
+                     ib1  = k
+                     !
+                  endif
+                  !
+               endif
+               !
+            enddo
+            !
+         endif
+         !
+         ! Store the connection; the solver copies wave energy from this node to the Neumann node.
+         !
+         neumannconnected(ic) = ib1
+         !
+      enddo
       !
-   enddo       
-   !
    end subroutine neuboundaries_light
    
 
@@ -1303,10 +1458,11 @@ contains
    use quadtree
    use sfincs_data, only: vegetation_stems_cd, vegetation_stems_height, &
                           vegetation_stems_diameter, vegetation_stems_density, &
-                          vegetation_vertical_segments   
+                          vegetation_vertical_segments
    !
    ! Local input variables
    !
+   integer                                     :: isw
    integer*1, dimension(:),     allocatable    :: msk_tmp
    integer*1, dimension(:),     allocatable    :: msk_tmp2
    real*4,    dimension(:),     allocatable    :: zb_tmp
@@ -2327,26 +2483,21 @@ contains
    veg_bstems = 0.0
    veg_Nstems = 0.0
    !
-   if (vegetation) then 
-      ! copy from the quadtree snapwave_veg
-      nac = 0
+   if (vegetation) then
       !
-      do ip = 1, quadtree_nr_points 
+      ! The vegetation arrays (read in sfincs_vegetation) are stored on all quadtree cells,
+      ! so map them directly from quadtree cell to SnapWave node
+      !
+      do isw = 1, no_nodes
          !
-         if (msk_tmp2(ip)>0) then
-            !
-            nac = nac + 1
-            !
-            ! Set node values for all points in the vertical
-            do iq = 1, no_secveg
-               veg_Cd(nac,iq)     = vegetation_stems_cd(ip,iq)
-               veg_ah(nac,iq)     = vegetation_stems_height(ip,iq)
-               veg_bstems(nac,iq) = vegetation_stems_diameter(ip,iq)
-               veg_Nstems(nac,iq) = vegetation_stems_density(ip,iq)
-            enddo            
-            !
-         endif
-      enddo      
+         ip = index_quadtree_in_snapwave(isw)
+         !
+         veg_Cd(isw, :)     = vegetation_stems_cd(ip, :)
+         veg_ah(isw, :)     = vegetation_stems_height(ip, :)
+         veg_bstems(isw, :) = vegetation_stems_diameter(ip, :)
+         veg_Nstems(isw, :) = vegetation_stems_density(ip, :)
+         !
+      enddo
       !
    endif
    !

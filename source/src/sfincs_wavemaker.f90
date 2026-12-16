@@ -124,6 +124,10 @@
    nrw = 0
    nrwvm = 0
    !
+   ! The warning on the SnapWave IG period at the wave makers is written only once per run
+   !
+   wavemaker_tpig_warning = .false.
+   !
    ! Loop over the wave maker forcing sources. Each source may have its own polyline file.
    !
    do isrc = 1, 2
@@ -1538,6 +1542,7 @@
    use sfincs_data
    use sfincs_snapwave
    use sfincs_timers
+   use snapwave_data, only: igwaves
    !
    implicit none
    !
@@ -1700,14 +1705,22 @@
               !
               tp_ig_sw = snapwave_tpigmean ! TL: Now calculated in SnapWave, different options for using a period based on Herbers spectrum (snapwave_tpig_opt, if snapwave_use_herbers=1, or user defined snapwave_Tinc2ig ratio (if snapwave_use_herbers = 0)
               !          
-              if (tp_ig_sw < 10.0) then
-                 ! These warnings should not occur here
-	             write(logstr,*)'DEBUG SFINCS_SnapWave - incoming tp for IG wave at wavemaker might be unrealistically small! value: ',tp_ig_sw
-                 call write_log(logstr, 0)           
-              elseif (tp_ig_sw > 250.0) then
-	             write(logstr,*)'DEBUG SFINCS_SnapWave - incoming tp for IG wave at wavemaker might be unrealistically large! value: ',tp_ig_sw
-                 call write_log(logstr, 0)   
-              endif	          
+              ! Warn once when the IG period is outside the expected range. Without IG waves in
+              ! SnapWave, snapwave_tpigmean is 0.0 and not used, so there is nothing to warn about.
+              !
+              if (igwaves .and. .not. wavemaker_tpig_warning) then
+                 !
+                 if (tp_ig_sw < 10.0 .or. tp_ig_sw > 250.0) then
+                    !
+                    write(logstr,'(a,f7.1,a)')'Warning : mean IG peak period from SnapWave at the wave makers (', &
+                                              tp_ig_sw, ' s) is outside 10-250 s; this warning is written once'
+                    call write_log(logstr, 0)
+                    !
+                    wavemaker_tpig_warning = .true.
+                    !
+                 endif
+                 !
+              endif
               !
           endif
       else
