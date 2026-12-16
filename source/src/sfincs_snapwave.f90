@@ -74,6 +74,7 @@ module sfincs_snapwave
    real*4,    dimension(:),   allocatable    :: snapwave_Tp
    real*4,    dimension(:),   allocatable    :: snapwave_Tp_ig   
    real*4,    dimension(:),   allocatable    :: snapwave_mean_direction
+   real*4,    dimension(:),   allocatable    :: snapwave_directional_spreading
    real*4,    dimension(:),   allocatable    :: snapwave_u10
    real*4,    dimension(:),   allocatable    :: snapwave_u10dir   
    real*4,    dimension(:),   allocatable    :: snapwave_Fx
@@ -84,6 +85,7 @@ module sfincs_snapwave
    real*4,    dimension(:),   allocatable    :: snapwave_Dfig
    real*4,    dimension(:),   allocatable    :: snapwave_cg
    real*4,    dimension(:),   allocatable    :: snapwave_beta
+   real*4,    dimension(:),   allocatable    :: snapwave_fac_ig_spreading
    real*4,    dimension(:),   allocatable    :: snapwave_srcig
    real*4,    dimension(:),   allocatable    :: snapwave_alphaig   
    integer,   dimension(:,:), allocatable    :: snapwave_connected_nodes
@@ -598,7 +600,7 @@ contains
    !
    real*8    :: t
    integer   :: k
-   ! 
+   !
    depth = snapwave_depth
    !
    zb = snapwave_z   
@@ -623,6 +625,7 @@ contains
    snapwave_Dfig                  = Df_ig
    snapwave_cg                    = cg
    snapwave_beta                  = beta
+   snapwave_fac_ig_spreading      = fac_ig_spreading
    snapwave_srcig                 = srcig
    snapwave_alphaig               = alphaig   
    !   
@@ -631,9 +634,19 @@ contains
    snapwave_Fy                    = Fy * rho * depth
    !
    ! Pre-alculate wave forces limiter factor
-   snapwave_fwmaxfac = 0.25 * sqrt(g) * rho * gammax**2 / tpmean_bwv    
+   snapwave_fwmaxfac = 0.25 * sqrt(g) * rho * gammax**2 / tpmean_bwv
    !
    ! FIXME - should we limit snapwave_fwmaxfac to a certain range?
+   !
+   if (.not. allocated(snapwave_directional_spreading)) then
+      !
+      allocate(snapwave_directional_spreading(no_nodes))
+      !
+   endif
+   !
+   ! Directional spreading: boundary mean (as used for the IG source term reduction), in degrees
+   !
+   snapwave_directional_spreading = dsmean_bwv * 180.0 / pi
    !
    ! Loop over points and set H, Tp, cg and direction to 0 where H and/or H_ig are zero,
    ! or where the depth is below hmin (dry nodes).
@@ -645,10 +658,11 @@ contains
       !
       if (depth(k) <= hmin .or. snapwave_H(k) <= 0.0) then
          !
-         snapwave_H(k)              = 0.0
-         snapwave_Tp(k)             = 0.0
-         snapwave_mean_direction(k) = 0.0
-         snapwave_cg(k)             = 0.0
+         snapwave_H(k)                     = 0.0
+         snapwave_Tp(k)                    = 0.0
+         snapwave_mean_direction(k)        = 0.0
+         snapwave_directional_spreading(k) = 0.0
+         snapwave_cg(k)                    = 0.0
          !
       endif
       !

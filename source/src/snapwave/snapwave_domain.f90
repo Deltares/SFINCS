@@ -235,6 +235,7 @@ contains
    allocate(beta(no_nodes))
    allocate(srcig(no_nodes))
    allocate(alphaig(no_nodes))
+   allocate(fac_ig_spreading(no_nodes))
 !   allocate(uorb(no_nodes))
    allocate(ctheta(ntheta,no_nodes))
    allocate(ctheta_ig(ntheta,no_nodes))
@@ -368,6 +369,7 @@ contains
    DoverE = 0.0
    windspreadfac = 0.0
    Hmx_ig = 0.0
+   fac_ig_spreading = 1.0
    !
    generate_upw = .true.
    exists = .true.
