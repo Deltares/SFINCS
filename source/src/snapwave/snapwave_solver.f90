@@ -157,7 +157,8 @@ contains
          !
       endif
       !
-      ! Set Hmx and sinh(kh) for regular waves, and Hmx_ig for IG waves. Note that we use the same gamma for regular and IG waves, but this can be easily changed if needed.
+      ! Set Hmx and sinh(kh) for regular waves, and Hmx_ig for IG waves. Regular waves use Hmx = gamma * h, IG waves use
+      ! their own breaker index gamma_ig in the tanh (Miche-type) formulation.
       !
       !$omp parallel do schedule(static)
       do k = 1, no_nodes
@@ -244,9 +245,10 @@ contains
                                          DoverE, relax_factor_DoverE, relax_factor_DoverA, &             
                                          c_dispT, WsorE, WsorA, SwE, SwA, Tpini, &
                                          igwaves, kwav_ig, cg_ig,H_ig,ctheta_ig,Hmx_ig, ee_ig,fw_ig, &
-                                         beta, srcig, alphaig, Dw_ig, Df_ig, &
+                                         beta, srcig, alphaig, Dw_ig, Df_ig, qb, gam, &
                                          vegetation, no_secveg, veg_ah, veg_bstems, veg_Nstems, veg_Cd, Dveg, &
-                                         zb, nwav, ig_opt, alpha_ig, gamma_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig)
+                                         zb, nwav, ig_opt, alpha_ig, gamma_ig, gammax_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig, &
+                                         steep_fac1, steep_fac2, steep_fac3, steep_fac4, steep_fac5)
       !
       call timer(t3)
       !
@@ -271,9 +273,10 @@ contains
                                          DoverE, relax_factor_DoverE, relax_factor_DoverA, &   
                                          c_dispT, WsorE, WsorA, SwE, SwA, Tpini, &
                                          igwaves,kwav_ig, cg_ig,H_ig,ctheta_ig,Hmx_ig, ee_ig,fw_ig, &
-                                         betamean, srcig, alphaig, Dw_ig, Df_ig, &       
+                                         betamean, srcig, alphaig, Dw_ig, Df_ig, qb, gam, &
                                          vegetation, no_secveg, veg_ah, veg_bstems, veg_Nstems, veg_Cd, Dveg, &
-                                         zb, nwav, ig_opt, alfa_ig, gamma_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig)
+                                         zb, nwav, ig_opt, alfa_ig, gamma_ig, gammax_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig, &
+                                         steep_fac1, steep_fac2, steep_fac3, steep_fac4, steep_fac5)
    !
    ! Solve the stationary 2D wave energy (and wave action) balance by sweeping over the
    ! nodes.
@@ -334,6 +337,7 @@ contains
    !   alfa_ig             : coefficient alpha of the Baldock model for infragravity waves
    !                         [-]
    !   gamma_ig            : breaker index for infragravity waves [-]
+   !   gammax_ig           : maximum ratio of infragravity wave height to water depth [-]
    !   gamma_fac_br        : factor on gamma for the maximum incident wave height in the
    !                         shoaling term
    !   eeinc2ig            : ratio of infragravity to incident energy at the boundary
@@ -343,6 +347,7 @@ contains
    !                         incident waves
    !   iterative_srcig     : compute the infragravity source term implicitly within the
    !                         iterations
+   !   steep_fac1-5        : coefficients of the steep slope addition to alphaig
    !
    ! Input/output:
    !   inner               : mask of the inner nodes (not on a boundary)
@@ -372,7 +377,10 @@ contains
    !   betamean            : mean local bed slope parameter
    !   srcig               : directionally averaged infragravity source term
    !   alphaig             : mean infragravity shoaling parameter
-   !   Dw_ig               : infragravity breaking dissipation [W/m2]
+   !   qb                  : fraction of breaking incident waves (max over directions) [-]
+   !   gam                 : incident wave height over water depth ratio (max over
+   !                         directions) [-]
+   !   Dw_ig              : infragravity breaking dissipation [W/m2]
    !   Df_ig               : infragravity friction dissipation [W/m2]
    !   Dveg                : wave dissipation by vegetation [W/m2]
    !
@@ -415,7 +423,9 @@ contains
    real*4, dimension(no_nodes), intent(in)          :: fw_ig                  ! wave friction factor
    real*4, dimension(no_nodes), intent(out)         :: betamean               ! Mean local bed slope parameter  
    real*4, dimension(no_nodes), intent(out)         :: srcig                  ! Directionally averaged incident wave sink/infragravity source term 
-   real*4, dimension(no_nodes), intent(out)         :: alphaig                ! Mean IG shoaling parameter alpha    
+   real*4, dimension(no_nodes), intent(out)         :: alphaig                ! Mean IG shoaling parameter alpha
+   real*4, dimension(no_nodes), intent(out)         :: qb                     ! Fraction of breaking incident waves according to Baldock's formulation (max over directions)
+   real*4, dimension(no_nodes), intent(out)         :: gam                    ! Local incident wave height over water depth ratio (max over directions)
    real*4, intent(in)                               :: dt                     ! time step (s)
    real*4, intent(in)                               :: rho                    ! water density
    real*4, intent(in)                               :: alfa,gamma, gammax     ! coefficients in Baldock wave breaking dissipation
@@ -493,6 +503,8 @@ contains
    real*4, dimension(:,:), allocatable        :: srcig_local            ! Energy source/sink term because of IG wave energy transfer from incident waves
    real*4, dimension(:,:), allocatable        :: beta_local             ! Local bed slope based on bed level per direction      
    real*4, dimension(:,:), allocatable        :: alphaig_local          ! Local infragravity wave shoaling parameter alpha
+   real*4, dimension(:,:), allocatable        :: qb_local               ! Local fraction of breaking incident waves, per direction
+   real*4, dimension(:,:), allocatable        :: gam_local              ! Local incident wave height over water depth ratio, per direction
    real*4, dimension(:,:), allocatable        :: depthprev              ! water depth at upwind intersection point per direction     
    real*4, dimension(:), allocatable          :: dee                    ! difference with energy previous iteration
    real*4, dimension(:), allocatable          :: eeprev, cgprev         ! energy density and group velocity at upwind intersection point
@@ -529,11 +541,13 @@ contains
    real*4                                     :: Ek_ig
    real*4                                     :: Hk_ig
    real*4                                     :: alfa_ig,gamma_ig  ! coefficients in Baldock wave breaking dissipation model for IG waves
+   real*4, intent(in)                         :: gammax_ig         ! maximum ratio of IG wave height to water depth
    real*4                                     :: gamma_fac_br    ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point   
    real*4                                     :: eeinc2ig          ! ratio of incident wave energy as first estimate of IG wave energy at boundary
    real*4                                     :: Tinc2ig           ! ratio compared to period Tinc to estimate Tig
    real*4                                     :: alphaigfac        ! Multiplication factor for IG shoaling source/sink term, default = 1.0
-   real*4                                     :: shinc2ig          ! Ratio of how much of the calculated IG wave source term, is subtracted from the incident wave energy (0-1, 0=default)   
+   real*4                                     :: shinc2ig          ! Ratio of how much of the calculated IG wave source term, is subtracted from the incident wave energy (0-1, 0=default)
+   real*4, intent(in)                         :: steep_fac1, steep_fac2, steep_fac3, steep_fac4, steep_fac5 ! coefficients of the steep slope addition to alphaig
    integer, save                              :: callno=1
    integer, intent(in)                        :: baldock_exponent  ! Exponent for multiplying the Baldock dissipation with a factor 'f = (Hloc / Hmax)**iexp' to enhance breaking when H > Hmax, with iexp = 0 (default, means unused), 1 or 2 
    !
@@ -579,6 +593,8 @@ contains
       allocate(depthprev(ntheta,no_nodes)); depthprev=0.0
       allocate(beta_local(ntheta,no_nodes)); beta_local=0.0
       allocate(alphaig_local(ntheta,no_nodes)); alphaig_local=0.0
+      allocate(qb_local(ntheta,no_nodes)); qb_local=0.0
+      allocate(gam_local(ntheta,no_nodes)); gam_local=0.0
       allocate(eeold_ig(ntheta,no_nodes)); eeold_ig=0.0
       allocate(diff_ig(no_nodes)); diff_ig=0.0
       allocate(ok_ig(no_nodes)); ok_ig=0
@@ -854,7 +870,8 @@ contains
             !      
             call determine_infragravity_source_sink_term(inner, no_nodes, ntheta, w, ds, prev, dtheta, cg_ig, nwav, depth, zb, H, &
                                                          ee, ee_ig, ig_opt, alphaigfac, &
-                                                         alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br)
+                                                         alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br, Hmx, qb_local, gam_local, &
+                                                         steep_fac1, steep_fac2, steep_fac3, steep_fac4, steep_fac5)
             !
          endif
          !
@@ -1203,7 +1220,7 @@ contains
             !
             ! Depth-limit IG energy
             !
-            depthlimfac = max(1.0, (sqrt(sum(ee_ig(:, k)) * dtheta / rhog8) / (gammax * depth(k)))**2)
+            depthlimfac = max(1.0, (sqrt(sum(ee_ig(:, k)) * dtheta / rhog8) / (gammax_ig * depth(k)))**2)
             ee_ig(:, k) = ee_ig(:, k) / depthlimfac
             !
          else
@@ -1367,6 +1384,11 @@ contains
             alphaig(k) = sum(alphaig_local(:, k)) / ntheta ! real mean
             !
             srcig(k)   = sum(srcig_local(:, k)) / ntheta ! real mean
+            !
+            ! qb and gam as maximum over directions
+            !
+            qb(k)      = maxval(qb_local(:, k))
+            gam(k)     = maxval(gam_local(:, k))
             !
          endif
          !

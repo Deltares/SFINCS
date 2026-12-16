@@ -94,12 +94,20 @@ contains
    call get_keyword(500, 'snapwave_igwaves',                igwaves,              .true.)                      ! Include IG waves in SnapWave (default on)
    call get_keyword(500, 'snapwave_alpha_ig',               alpha_ig,             1.0)                         !TODO choose whether snapwave_alphaig or snapwave_gamma_ig
    call get_keyword(500, 'snapwave_gammaig',                gamma_ig,             0.7)                         ! Wave breaking parameter for IG waves, default=0.7
+   call get_keyword(500, 'snapwave_gammaxig',               gammax_ig,            1.0)                         ! Max IG wave height over water depth ratio, default = snapwave_gammax
    call get_keyword(500, 'snapwave_gamma_fac_br',           gamma_fac_br,         0.45)                        ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point
    call get_keyword(500, 'snapwave_shinc2ig',               shinc2ig,             1.0)                         ! Ratio of how much of the calculated IG wave source term, is subtracted from the incident wave energy (0-1, 1=default=all energy as sink)
    call get_keyword(500, 'snapwave_alphaigfac',             alphaigfac,           1.0)                         ! Multiplication factor for IG shoaling source/sink term
    call get_keyword(500, 'snapwave_baldock_ratio_ig',       baldock_ratio_ig,     0.2)
    call get_keyword(500, 'snapwave_ig_opt',                 ig_opt,               1)
    call get_keyword(500, 'snapwave_iterative_srcig',        iterative_srcig,      .false.)                     ! Calculate IG source/sink term in the iterative loop (better, but potentially slower), or effectively based on previous timestep (faster, potential mismatch, default)
+   !
+   ! IG steep slope addition to alphaig: alphaig_steep = steep_fac2 * max(beta - steep_fac3, 0)**steep_fac4 * max(steep_fac5 - gam, 0), for gam >= steep_fac1
+   call get_keyword(500, 'snapwave_steep_fac1',             steep_fac1,           0.0)                         ! Cut-off gamma, below this alphaig_steep = 0
+   call get_keyword(500, 'snapwave_steep_fac2',             steep_fac2,           0.1)                         ! Multiplication factor
+   call get_keyword(500, 'snapwave_steep_fac3',             steep_fac3,           0.07)                        ! Cut-off beta, below this alphaig_steep = 0, and above this it increases with beta
+   call get_keyword(500, 'snapwave_steep_fac4',             steep_fac4,           0.6)                         ! Exponent
+   call get_keyword(500, 'snapwave_steep_fac5',             steep_fac5,           1.0)                         ! Cut-off gamma, above this alphaig_steep = 0
    !
    ! IG boundary conditions options:
    call get_keyword(500, 'snapwave_use_herbers',            igherbers,            .true.)                      ! Calculate IG Hm0&Tp with Herbers (default), or use user defined values (false > then snapwave_eeinc2ig & snapwave_Tinc2ig are used)
@@ -156,7 +164,16 @@ contains
       call write_log('SnapWave: Warning! nr_sweeps must be 1 or 4! Now set to 4.', 1)
       !
    endif
-   ! 
+   !
+   ! Old development option snapwave_ig_opt = 15 (steep slope addition + smooth srcig transition) is now the default ig_opt = 1
+   !
+   if (ig_opt == 15) then
+      !
+      ig_opt = 1
+      call write_log('SnapWave: Warning! snapwave_ig_opt = 15 is now the default snapwave_ig_opt = 1. Now set to 1.', 1)
+      !
+   endif
+   !
    restart           = .true.
    coupled_to_sfincs = .true.
    !
