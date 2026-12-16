@@ -390,7 +390,9 @@ contains
       ! Gradient of a nodal field s, from a least-squares fit over the surrounding points kp
       ! (the same fit that fm_surrounding_points uses for the bed slopes, but without the sign
       ! flip from bed level to depth). Nodes that are not inner, or have no surrounding points,
-      ! get a zero gradient. Nodes with an incomplete set of surrounding points do get one.
+      ! get a zero gradient. Surrounding points that are not inner (edge and boundary nodes
+      ! without a computed wave field) are left out of the fit, so that it is one-sided next
+      ! to the edges of the SnapWave domain.
       !
       ! Input:
       !   s    : field at the nodes
@@ -436,6 +438,11 @@ contains
             kj = kp(j, kn)
             !
             if (kj <= 0) cycle
+            !
+            ! Skip neighbours that are not inner (boundary or edge nodes without a
+            ! computed wave field), so that the fit is one-sided at the edges
+            !
+            if (.not. inner(kj)) cycle
             !
             if (sferic == 0) then
                !
