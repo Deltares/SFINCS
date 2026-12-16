@@ -10,7 +10,7 @@ module snapwave_input
    !     Reads all snapwave_* keywords via get_keyword() and derives the
    !     SnapWave process flags (IG waves, Herbers, wind, vegetation).
    !     Called from couple_snapwave (sfincs_snapwave) and
-   !     read_snapwave_boundary_data (sfincs_bathtub).
+   !     initialize_bathtub_wave_setup (sfincs_bathtub).
    !
    ! ------------ Copyright notice SnapWave ------------
    !
@@ -56,7 +56,7 @@ contains
    !
    ! Reads snapwave data from sfincs.inp
    !
-   ! Called from: read_snapwave_boundary_data (sfincs_bathtub),
+   ! Called from: initialize_bathtub_wave_setup (sfincs_bathtub),
    !   couple_snapwave (sfincs_snapwave)
    !
    use snapwave_data   

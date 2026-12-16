@@ -11,7 +11,7 @@ module snapwave_boundaries
    !   read_boundary_data()
    !     Read the SnapWave wave boundary input (single point, time series or netCDF) and
    !     find the boundary indices.
-   !     Called from: read_snapwave_boundary_data (sfincs_bathtub),
+   !     Called from: initialize_bathtub_wave_setup (sfincs_bathtub),
    !       couple_snapwave (sfincs_snapwave)
    !
    !   read_boundary_enclosure()
@@ -44,7 +44,7 @@ module snapwave_boundaries
    !   update_boundary_points(t, just_time_series)
    !     Interpolate the boundary time series to time t, and determine the infragravity
    !     boundary conditions.
-   !     Called from: update_snapwave_boundary_data (sfincs_bathtub),
+   !     Called from: initialize_bathtub_wave_setup (sfincs_bathtub),
    !       update_boundary_conditions (snapwave_boundaries)
    !
    !   update_wind_field()
@@ -116,7 +116,7 @@ contains
    ! Read the SnapWave wave boundary input (single point, time series or netCDF) and find
    ! the boundary indices.
    !
-   ! Called from: read_snapwave_boundary_data (sfincs_bathtub),
+   ! Called from: initialize_bathtub_wave_setup (sfincs_bathtub),
    !   couple_snapwave (sfincs_snapwave)
    !
    ! Reads bnd, bhs, spw etc. files
@@ -674,7 +674,7 @@ subroutine update_boundary_points(t, just_time_series)
    !   just_time_series : only interpolate the time series, skip the infragravity boundary
    !                      conditions
    !
-   ! Called from: update_snapwave_boundary_data (sfincs_bathtub),
+   ! Called from: initialize_bathtub_wave_setup (sfincs_bathtub),
    !   update_boundary_conditions (snapwave_boundaries)
    !
    use snapwave_data
