@@ -159,7 +159,16 @@ contains
       call write_log('SnapWave: Warning! nr_sweeps must be 1 or 4! Now set to 4.', 1)
       !
    endif
-   ! 
+   !
+   if (igfac_spreading .and. igfac_xi < 0.0) then
+      !
+      ! A negative xi would make the spreading reduction stronger than the formula of van Ormondt et al. (2021) allows
+      !
+      igfac_xi = 0.0
+      call write_log('SnapWave: Warning! snapwave_igfac_xi must be >= 0! Now set to 0.', 1)
+      !
+   endif
+   !
    restart           = .true.
    coupled_to_sfincs = .true.
    !
