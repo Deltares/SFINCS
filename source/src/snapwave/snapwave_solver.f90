@@ -247,8 +247,7 @@ contains
                                          igwaves, kwav_ig, cg_ig,H_ig,ctheta_ig,Hmx_ig, ee_ig,fw_ig, &
                                          beta, srcig, alphaig, Dw_ig, Df_ig, qb, gam, &
                                          vegetation, no_secveg, veg_ah, veg_bstems, veg_Nstems, veg_Cd, Dveg, &
-                                         zb, nwav, ig_opt, alpha_ig, gamma_ig, gammax_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig, &
-                                         steep_fac1, steep_fac2, steep_fac3, steep_fac4, steep_fac5)
+                                         zb, nwav, ig_opt, alpha_ig, gamma_ig, gammax_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig)
       !
       call timer(t3)
       !
@@ -275,8 +274,7 @@ contains
                                          igwaves,kwav_ig, cg_ig,H_ig,ctheta_ig,Hmx_ig, ee_ig,fw_ig, &
                                          betamean, srcig, alphaig, Dw_ig, Df_ig, qb, gam, &
                                          vegetation, no_secveg, veg_ah, veg_bstems, veg_Nstems, veg_Cd, Dveg, &
-                                         zb, nwav, ig_opt, alfa_ig, gamma_ig, gammax_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig, &
-                                         steep_fac1, steep_fac2, steep_fac3, steep_fac4, steep_fac5)
+                                         zb, nwav, ig_opt, alfa_ig, gamma_ig, gammax_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig)
    !
    ! Solve the stationary 2D wave energy (and wave action) balance by sweeping over the
    ! nodes.
@@ -347,7 +345,6 @@ contains
    !                         incident waves
    !   iterative_srcig     : compute the infragravity source term implicitly within the
    !                         iterations
-   !   steep_fac1-5        : coefficients of the steep slope addition to alphaig
    !
    ! Input/output:
    !   inner               : mask of the inner nodes (not on a boundary)
@@ -547,7 +544,6 @@ contains
    real*4                                     :: Tinc2ig           ! ratio compared to period Tinc to estimate Tig
    real*4                                     :: alphaigfac        ! Multiplication factor for IG shoaling source/sink term, default = 1.0
    real*4                                     :: shinc2ig          ! Ratio of how much of the calculated IG wave source term, is subtracted from the incident wave energy (0-1, 0=default)
-   real*4, intent(in)                         :: steep_fac1, steep_fac2, steep_fac3, steep_fac4, steep_fac5 ! coefficients of the steep slope addition to alphaig
    integer, save                              :: callno=1
    integer, intent(in)                        :: baldock_exponent  ! Exponent for multiplying the Baldock dissipation with a factor 'f = (Hloc / Hmax)**iexp' to enhance breaking when H > Hmax, with iexp = 0 (default, means unused), 1 or 2 
    !
@@ -870,8 +866,7 @@ contains
             !      
             call determine_infragravity_source_sink_term(inner, no_nodes, ntheta, w, ds, prev, dtheta, cg_ig, nwav, depth, zb, H, &
                                                          ee, ee_ig, ig_opt, alphaigfac, &
-                                                         alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br, Hmx, qb_local, gam_local, &
-                                                         steep_fac1, steep_fac2, steep_fac3, steep_fac4, steep_fac5)
+                                                         alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br, Hmx, qb_local, gam_local)
             !
          endif
          !

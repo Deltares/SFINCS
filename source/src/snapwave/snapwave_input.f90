@@ -102,13 +102,6 @@ contains
    call get_keyword(500, 'snapwave_ig_opt',                 ig_opt,               1)
    call get_keyword(500, 'snapwave_iterative_srcig',        iterative_srcig,      .false.)                     ! Calculate IG source/sink term in the iterative loop (better, but potentially slower), or effectively based on previous timestep (faster, potential mismatch, default)
    !
-   ! IG steep slope addition to alphaig: alphaig_steep = steep_fac2 * max(beta - steep_fac3, 0)**steep_fac4 * max(steep_fac5 - gam, 0), for gam >= steep_fac1
-   call get_keyword(500, 'snapwave_steep_fac1',             steep_fac1,           0.0)                         ! Cut-off gamma, below this alphaig_steep = 0
-   call get_keyword(500, 'snapwave_steep_fac2',             steep_fac2,           0.1)                         ! Multiplication factor
-   call get_keyword(500, 'snapwave_steep_fac3',             steep_fac3,           0.07)                        ! Cut-off beta, below this alphaig_steep = 0, and above this it increases with beta
-   call get_keyword(500, 'snapwave_steep_fac4',             steep_fac4,           0.6)                         ! Exponent
-   call get_keyword(500, 'snapwave_steep_fac5',             steep_fac5,           1.0)                         ! Cut-off gamma, above this alphaig_steep = 0
-   !
    ! IG boundary conditions options:
    call get_keyword(500, 'snapwave_use_herbers',            igherbers,            .true.)                      ! Calculate IG Hm0&Tp with Herbers (default), or use user defined values (false > then snapwave_eeinc2ig & snapwave_Tinc2ig are used)
    call get_keyword(500, 'snapwave_tpig_opt',               tpig_opt,             1)                           ! IG wave period option based on Herbers calculated spectrum, only used if snapwave_use_herbers = 1. Options are: 1=Tm01 (default), 2=Tpsmooth, 3=Tp, 4=Tm-1,0

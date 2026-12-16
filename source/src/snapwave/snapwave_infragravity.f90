@@ -45,8 +45,8 @@ module snapwave_infragravity
    !     relative depth.
    !     Called from: determine_infragravity_source_sink_term (snapwave_infragravity)
    !
-   !   estimate_shoaling_parameter_alphaig_steep_slopes(beta, gam, alphaig, fac1, fac2, fac3, fac4, fac5)
-   !     Add the steep slope (beta > fac3) contribution to the infragravity shoaling parameter alphaig.
+   !   estimate_shoaling_parameter_alphaig_steep_slopes(beta, gam, alphaig)
+   !     Add the steep slope (beta > 0.07) contribution to the infragravity shoaling parameter alphaig.
    !     Called from: determine_infragravity_source_sink_term (snapwave_infragravity)
    !
    ! ------------ Copyright notice SnapWave ------------
@@ -867,7 +867,7 @@ module snapwave_infragravity
    !
    !
    subroutine determine_infragravity_source_sink_term(inner, no_nodes, ntheta, w, ds, prev, dtheta, cg_ig, nwav, depth, zb, H, ee, ee_ig, ig_opt, alphaigfac, alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br, &
-                                                      Hmx, qb_local, gam_local, steep_fac1, steep_fac2, steep_fac3, steep_fac4, steep_fac5)
+                                                      Hmx, qb_local, gam_local)
     !
     ! Determining of IG source term as defined in Leijnse et al. 2024
     !
@@ -896,7 +896,6 @@ module snapwave_infragravity
     !   gamma         : breaker index gamma [-]
     !   gamma_fac_br  : factor on gamma for the maximum incident wave height
     !   Hmx           : maximum incident wave height [m]
-    !   steep_fac1-5  : coefficients of the steep slope addition to alphaig
     !
     ! Input/output:
     !   alphaig_local : local infragravity shoaling parameter, per direction and node
@@ -929,7 +928,6 @@ module snapwave_infragravity
     real*4, intent(in)                               :: gamma           ! coefficients in Baldock wave breaking dissipation    
     real*4, intent(in)                               :: gamma_fac_br    ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point
     real*4, dimension(no_nodes), intent(in)          :: Hmx             ! maximum incident wave height
-    real*4, intent(in)                               :: steep_fac1, steep_fac2, steep_fac3, steep_fac4, steep_fac5 ! coefficients of the steep slope addition to alphaig
     !
     ! Inout variables
     !
@@ -1091,10 +1089,9 @@ module snapwave_infragravity
                         !  
                         call estimate_shoaling_parameter_alphaig(beta_local(itheta, k), gam, alphaig_local(itheta, k)) ! [input, input, output]
                         !
-                        ! Steep slope addition, for beta > steep_fac3 (not covered in the training dataset of Leijnse et al. 2024)
+                        ! Steep slope addition, for beta > 0.07 (not covered in the training dataset of Leijnse et al. 2024)
                         !
-                        call estimate_shoaling_parameter_alphaig_steep_slopes(beta_local(itheta, k), gam, alphaig_local(itheta, k), &
-                        steep_fac1, steep_fac2, steep_fac3, steep_fac4, steep_fac5) ! [input, input, inout, input, input, input, input, input] 
+                        call estimate_shoaling_parameter_alphaig_steep_slopes(beta_local(itheta, k), gam, alphaig_local(itheta, k)) ! [input, input, inout]
                         !
                         ! Now calculate source term component
                         !         
@@ -1227,27 +1224,19 @@ module snapwave_infragravity
    end subroutine estimate_shoaling_parameter_alphaig
    !
    !
-   subroutine estimate_shoaling_parameter_alphaig_steep_slopes(beta, gam, alphaig, fac1, fac2, fac3, fac4, fac5)
+   subroutine estimate_shoaling_parameter_alphaig_steep_slopes(beta, gam, alphaig)
    !
    ! Add the steep slope contribution to the infragravity shoaling parameter alphaig, for bed
-   ! slopes steeper than fac3 that were not covered in the training dataset of Leijnse et al.
+   ! slopes steeper than beta_min that were not covered in the training dataset of Leijnse et al.
    ! (2024) - as in Elmessary et al. (2027):
    !
-   !   alphaig_steep = fac2 * max(beta - fac3, 0)**fac4 * max(fac5 - gam, 0), for gam >= fac1
-   !   default:        0.1 * max(beta - 0.07, 0)**0.6 * max(1.0 - gam, 0), for gam >= 0.0   
-   !   
-   !   alphaig = alphaig + alphaig_steep
-   ! 
+   !   alphaig = alphaig + fac * max(beta - beta_min, 0)**expo * max(gam_max - gam, 0)
+   !
    ! The total alphaig is limited between 0 and 1.
    !
    ! Input:
    !   beta    : local bed slope [-]
    !   gam     : ratio of wave height to water depth [-]
-   !   fac1    : cut-off gam, below this alphaig_steep = 0 [-]
-   !   fac2    : multiplication factor [-]
-   !   fac3    : cut-off beta, below this alphaig_steep = 0 [-]
-   !   fac4    : exponent of the bed slope term [-]
-   !   fac5    : cut-off gam, above this alphaig_steep = 0 [-]
    !
    ! Input/output:
    !   alphaig : infragravity shoaling parameter [-]
@@ -1259,22 +1248,13 @@ module snapwave_infragravity
    real*4, intent(in)                :: beta
    real*4, intent(in)                :: gam
    real*4, intent(inout)             :: alphaig
-   real*4, intent(in)                :: fac1, fac2, fac3, fac4, fac5
    !
-   real*4                            :: alphaig_steep
+   real*4, parameter                 :: fac      = 0.1  ! multiplication factor [-]
+   real*4, parameter                 :: beta_min = 0.07 ! bed slope above which the addition starts [-]
+   real*4, parameter                 :: expo     = 0.6  ! exponent of the bed slope term [-]
+   real*4, parameter                 :: gam_max  = 1.0  ! wave height over depth ratio above which the addition is 0 [-]
    !
-   ! For deep water (gam < fac1) or a horizontal/decreasing slope, alphaig_steep = 0
-   !
-   alphaig_steep = 0.0
-   !
-   if (beta > 0.0 .and. gam >= fac1) then
-       ! shallow(er) water - for gam>fac5 (=1.0) the fit automatically goes to 0
-       !
-       alphaig_steep = fac2 * (max(beta - fac3, 0.0) ** fac4) * (max(fac5 - gam, 0.0))
-       !
-   endif
-   !
-   alphaig = alphaig + alphaig_steep
+   alphaig = alphaig + fac * (max(beta - beta_min, 0.0) ** expo) * max(gam_max - gam, 0.0)
    !
    ! Limit total alphaig between [0, 1] to prevent large overshoots in case of low gamma and very small beta
    !

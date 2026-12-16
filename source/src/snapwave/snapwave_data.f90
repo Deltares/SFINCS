@@ -304,7 +304,6 @@ module snapwave_data
    !
    real*4                                    :: baldock_ratio_ig   ! option controlling from what depth wave breaking should take place for IG waves: (Hk>baldock_ratio*Hmx(k)), default baldock_ratio_ig=0.2    
    integer                                   :: tpig_opt        ! IG wave period option based on Herbers calculated spectrum, only used if igherbers = true. Options are: 1=Tm01 (default), 2=Tpsmooth, 3=Tp, 4=Tm-1,0
-   real*4                                    :: steep_fac1, steep_fac2, steep_fac3, steep_fac4, steep_fac5 ! coefficients of the steep slope addition to alphaig (see estimate_shoaling_parameter_alphaig_steep_slopes)
    !
    ! Switches
    logical                                   :: igwaves             ! switch whether include IG or not

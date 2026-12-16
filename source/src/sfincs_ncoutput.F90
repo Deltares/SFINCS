@@ -1989,7 +1989,6 @@ contains
    ! Because of overlapping names, only important specific values from snapwave_data
    use snapwave_data, only: gamma, gammax, alpha, hmin, fw0, fw0_ig, dt, tol, dtheta, crit, nr_sweeps, baldock_exponent, baldock_ratio, &
        igwaves, alpha_ig, gamma_ig, gammax_ig, gamma_fac_br, shinc2ig, alphaigfac, baldock_ratio_ig, ig_opt, igherbers, tpig_opt, eeinc2ig, tinc2ig, &
-       steep_fac1, steep_fac2, steep_fac3, steep_fac4, steep_fac5, &
        snapwave_jonswapfile, snapwave_encfile, snapwave_bndfile, snapwave_bhsfile, snapwave_btpfile, snapwave_bwdfile, snapwave_bdsfile, upwfile, gridfile, &
        jonswapgam, Tpini, sector, fwratio, fwigratio   
    !
@@ -2248,11 +2247,6 @@ contains
         NF90(nf90_put_att(ncid, varid, 'snapwave_alphaigfac',alphaigfac)) 
         NF90(nf90_put_att(ncid, varid, 'snapwave_baldock_ratio_ig',baldock_ratio_ig)) 
         NF90(nf90_put_att(ncid, varid, 'snapwave_ig_opt',ig_opt))
-        NF90(nf90_put_att(ncid, varid, 'snapwave_steep_fac1',steep_fac1))
-        NF90(nf90_put_att(ncid, varid, 'snapwave_steep_fac2',steep_fac2))
-        NF90(nf90_put_att(ncid, varid, 'snapwave_steep_fac3',steep_fac3))
-        NF90(nf90_put_att(ncid, varid, 'snapwave_steep_fac4',steep_fac4))
-        NF90(nf90_put_att(ncid, varid, 'snapwave_steep_fac5',steep_fac5))
         NF90(nf90_put_att(ncid, varid, 'snapwave_use_herbers',logical2int(igherbers))) 
         NF90(nf90_put_att(ncid, varid, 'snapwave_tpig_opt',tpig_opt)) 
         NF90(nf90_put_att(ncid, varid, 'snapwave_eeinc2ig',eeinc2ig)) 
