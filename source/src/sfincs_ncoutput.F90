@@ -1136,7 +1136,7 @@ contains
          call def_time_point_float('point_cg', his_file%cg_varid, 'm/s', 'wave group velocity', &
               standard_name='wave_group_velocity')
          !
-         call def_time_point_float('point_cgig', his_file%cgig_varid, 'm/s', 'infragravity wave velocity', &
+         call def_time_point_float('point_cgig', his_file%cgig_varid, 'm/s', 'infragravity wave group velocity', &
               standard_name='infragravity_wave_velocity')
          !
          call def_time_point_float('point_qb', his_file%qb_varid, '-', 'fraction breaking incident waves', &

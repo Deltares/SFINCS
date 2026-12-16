@@ -426,6 +426,10 @@ More parameters for model input (only for advanced users)
 	  :default:		0.001 0.0025 0.0015
 	  :min:			2 values
 	  :max:			-	  
+	snapwave_gammaxig - added from SFINCS v2.5.1 onwards
+	  :description:		Maximum ratio of infragravity wave height to water depth in SnapWave. IG wave energy is limited to this ratio. Before, the incident wave limit 'snapwave_gammax' (default 999, so effectively no limit) was used for this.
+	  :units:		-
+	  :default:		1.0
 	
 Different parameters influencing the given output by SFINCS can be changed, see below. 
 
@@ -564,7 +568,7 @@ Parameters for model output
 	  :units:		-
 	  :default:		0		  	  
 	storefw
-	  :description:		Flag to turn on writing away the wave forces from SnapWave on 'dtmapout' interval during simulation (storefw = 1)
+	  :description:		Flag to turn on writing away the wave forces from SnapWave on 'dtmapout' interval during simulation (storefw = 1). From SFINCS v2.5.1 onwards, this also writes the his output point_cgig (infragravity wave group velocity), point_qb (fraction of breaking incident waves) and point_gam (incident wave height over water depth ratio); point_qb and point_gam are only computed when snapwave_igwaves = 1
 	  :units:		-
 	  :default:		0
 	storewavdir

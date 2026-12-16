@@ -1054,21 +1054,6 @@ module snapwave_infragravity
                     !
                     gam_local(itheta, k) = gam
                     !
-                    ! Free waves and no IG source/sink term if incident waves start breaking
-                    !
-                    ! Adjust cg_ig for free infragravity waves release in surfzone
-                    ! TL - Note: cg_ig = cg
-                    !if (ig_opt == X) then
-                    !    !
-                    !    if (gam > (gamma_fac_br * gamma)) then                                    
-                    !        !
-                    !        cg_ig(k) = sqrt(9.81 * depth(k))
-                    !        !
-                    !    endif
-                    !    !
-                    !endif                  
-                    !                    
-                    !
                     ! Fraction of breaking incident waves according to Baldock's formulation, based on the upwind point (diagnostic output only)
                     !
                     if (Hprev(itheta) > 0.0) then

@@ -94,7 +94,7 @@ contains
    call get_keyword(500, 'snapwave_igwaves',                igwaves,              .true.)                      ! Include IG waves in SnapWave (default on)
    call get_keyword(500, 'snapwave_alpha_ig',               alpha_ig,             1.0)                         !TODO choose whether snapwave_alphaig or snapwave_gamma_ig
    call get_keyword(500, 'snapwave_gammaig',                gamma_ig,             0.7)                         ! Wave breaking parameter for IG waves, default=0.7
-   call get_keyword(500, 'snapwave_gammaxig',               gammax_ig,            1.0)                         ! Max IG wave height over water depth ratio, default = snapwave_gammax
+   call get_keyword(500, 'snapwave_gammaxig',               gammax_ig,            1.0)                         ! Max IG wave height over water depth ratio (-), default 1.0
    call get_keyword(500, 'snapwave_gamma_fac_br',           gamma_fac_br,         0.45)                        ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point
    call get_keyword(500, 'snapwave_shinc2ig',               shinc2ig,             1.0)                         ! Ratio of how much of the calculated IG wave source term, is subtracted from the incident wave energy (0-1, 1=default=all energy as sink)
    call get_keyword(500, 'snapwave_alphaigfac',             alphaigfac,           1.0)                         ! Multiplication factor for IG shoaling source/sink term
