@@ -625,7 +625,6 @@ contains
    snapwave_Dfig                  = Df_ig
    snapwave_cg                    = cg
    snapwave_beta                  = beta
-   snapwave_fac_ig_spreading      = fac_ig_spreading
    snapwave_srcig                 = srcig
    snapwave_alphaig               = alphaig   
    !   
@@ -641,12 +640,15 @@ contains
    if (.not. allocated(snapwave_directional_spreading)) then
       !
       allocate(snapwave_directional_spreading(no_nodes))
+      allocate(snapwave_fac_ig_spreading(no_nodes))
       !
    endif
    !
-   ! Directional spreading: boundary mean (as used for the IG source term reduction), in degrees
+   ! Directional spreading: boundary mean (as used for the IG source term reduction), in degrees,
+   ! and the IG source term reduction factor: both uniform in space, stored per node for the output
    !
    snapwave_directional_spreading = dsmean_bwv * 180.0 / pi
+   snapwave_fac_ig_spreading      = fac_ig_spreading
    !
    ! Loop over points and set H, Tp, cg and direction to 0 where H and/or H_ig are zero,
    ! or where the depth is below hmin (dry nodes).

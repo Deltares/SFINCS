@@ -926,7 +926,7 @@ module snapwave_infragravity
     real*4, intent(in)                               :: dtheta          ! directional resolution  
     real*4, intent(in)                               :: gamma           ! coefficients in Baldock wave breaking dissipation    
     real*4, intent(in)                               :: gamma_fac_br    ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point    
-    real*4, dimension(no_nodes), intent(in)          :: fac_ig_spreading ! reduction factor for directional spreading (van Ormondt et al., 2021)
+    real*4, intent(in)                               :: fac_ig_spreading ! reduction factor for directional spreading (van Ormondt et al., 2021), uniform in space
     !
     ! Inout variables
     !
@@ -1105,7 +1105,7 @@ module snapwave_infragravity
                            ! Reduction for directional spreading (van Ormondt et al., 2021).
                            ! Since the IG source term scales with sqrt(E_ig), the resulting Hm0,ig scales linearly with this factor.
                            !
-                           srcig_local(itheta, k) = fac_ig_spreading(k) * srcig_local(itheta, k)
+                           srcig_local(itheta, k) = fac_ig_spreading * srcig_local(itheta, k)
                            !
                         endif                      
                         !                                        

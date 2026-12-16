@@ -552,7 +552,7 @@ contains
    real*4                                     :: Tinc2ig           ! ratio compared to period Tinc to estimate Tig
    real*4                                     :: alphaigfac        ! Multiplication factor for IG shoaling source/sink term, default = 1.0
    real*4                                     :: shinc2ig          ! Ratio of how much of the calculated IG wave source term, is subtracted from the incident wave energy (0-1, 0=default)   
-   real*4, dimension(no_nodes), intent(in)    :: fac_ig_spreading  ! reduction factor on the IG source term for directional spreading
+   real*4, intent(in)                         :: fac_ig_spreading  ! reduction factor on the IG source term for directional spreading, uniform in space
    integer, save                              :: callno=1
    integer, intent(in)                        :: baldock_exponent  ! Exponent for multiplying the Baldock dissipation with a factor 'f = (Hloc / Hmax)**iexp' to enhance breaking when H > Hmax, with iexp = 0 (default, means unused), 1 or 2 
    !

@@ -108,7 +108,6 @@ module snapwave_data
    real*4,  dimension(:),       allocatable    :: beta
    real*4,  dimension(:),       allocatable    :: srcig
    real*4,  dimension(:),       allocatable    :: alphaig   
-   real*4,  dimension(:),       allocatable    :: fac_ig_spreading        ! reduction factor on the IG source term for directional spreading (van Ormondt et al., 2021)
    !
    integer*4,  dimension(:),     allocatable    :: index_snapwave_in_quadtree
    integer*4,  dimension(:),     allocatable    :: index_quadtree_in_snapwave
@@ -299,6 +298,7 @@ module snapwave_data
    real*4                                    :: shinc2ig        ! Ratio of how much of the calculated IG wave source term, is subtracted from the incident wave energy (0-1, 0=default)
    real*4                                    :: alphaigfac      ! Multiplication factor for IG shoaling source/sink term, default = 1.0
    real*4                                    :: igfac_xi        ! Surf similarity parameter xi in the IG directional spreading reduction (van Ormondt et al., 2021), default = 0.0
+   real*4                                    :: fac_ig_spreading ! Reduction factor on the IG source term for directional spreading (van Ormondt et al., 2021), uniform in space
    real*4                                    :: eeinc2ig        ! ratio of incident wave energy as first estimate of IG wave energy at boundary
    real*4                                    :: Tinc2ig         ! ratio compared to period Tinc to estimate Tig 
    !
