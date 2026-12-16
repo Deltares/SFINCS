@@ -165,15 +165,6 @@ contains
       !
    endif
    !
-   ! Old development option snapwave_ig_opt = 15 (steep slope addition + smooth srcig transition) is now the default ig_opt = 1
-   !
-   if (ig_opt == 15) then
-      !
-      ig_opt = 1
-      call write_log('SnapWave: Warning! snapwave_ig_opt = 15 is now the default snapwave_ig_opt = 1. Now set to 1.', 1)
-      !
-   endif
-   !
    restart           = .true.
    coupled_to_sfincs = .true.
    !
