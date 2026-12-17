@@ -1139,7 +1139,8 @@ contains
          call def_time_point_float('point_cgig', his_file%cgig_varid, 'm/s', 'infragravity wave group velocity', &
               standard_name='infragravity_wave_velocity')
          !
-         call def_time_point_float('point_gam', his_file%gam_varid, '-', 'local wave height water depth ratio', &
+         call def_time_point_float('point_gam', his_file%gam_varid, '-', &
+              'incident wave height over water depth ratio used in alphaig (max over directions)', &
               standard_name='local_wave_height_water_depth_ratio')
          !
          call def_time_point_float('point_beta', his_file%beta_varid, '-', 'directionally averaged normalised bed slope', &
