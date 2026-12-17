@@ -705,6 +705,7 @@ subroutine update_boundary_points(t, just_time_series)
       !
       hsmean_bwv    = 0.0
       tpmean_bwv    = Tpini
+      dsmean_bwv    = 0.0
       tpmean_bwv_ig = Tpini * Tinc2ig
       wdmean_bwv    = 0.0
       !
@@ -829,6 +830,7 @@ subroutine update_boundary_points(t, just_time_series)
    !
    hsmean_bwv = sum(hst_bwv) / size(hst_bwv)
    tpmean_bwv = sum(tpt_bwv)/size(tpt_bwv)
+   dsmean_bwv = sum(dst_bwv) / size(dst_bwv)
    !zsmean_bwv = sum(zst_bwv)/size(zst_bwv)
    !depth      = max(zsmean_bwv - zb,hmin) ! TL: For SFINCS we don't want this, because it overrides the real updated water depth we're inserting
    depth      = max(depth,hmin)

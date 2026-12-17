@@ -426,6 +426,21 @@ More parameters for model input (only for advanced users)
 	  :default:		0.001 0.0025 0.0015
 	  :min:			2 values
 	  :max:			-	  
+
+	**SnapWave infragravity waves:**
+	
+	snapwave_igfac_spreading - added from SFINCS v2.5.1 onwards
+	  :description:		Flag to reduce the SnapWave infragravity source term for the directional spreading of the incident waves, following van Ormondt et al. (2021): f_D = exp(-0.048 * D**0.67 * (1 - tanh(0.51 * xi))), with D the directional spreading (degrees) averaged over the SnapWave boundary points and xi = snapwave_igfac_xi. The factor is uniform in space and only used when snapwave_igwaves = 1. When turned on (snapwave_igfac_spreading = 1), the factor is also written to the map output (fac_ig_spreading) and his output (point_fac_ig_spreading).
+	  :units:		-
+	  :default:		0
+	  :min:			0
+	  :max:			1
+	snapwave_igfac_xi - added from SFINCS v2.5.1 onwards
+	  :description:		Parameter xi in the directional spreading reduction of snapwave_igfac_spreading. In van Ormondt et al. (2021) xi is the surf similarity (Iribarren) parameter xi = tan(beta_sz) / sqrt(Hm0 / L0), with tan(beta_sz) the surf zone bed slope, Hm0 the offshore significant wave height and L0 = g * Tp**2 / (2 * pi) the deep water wave length. In SFINCS xi is for now a user-defined tuning constant, not computed from the local bed slope and wave steepness: 0 works well for mild beaches, a larger value (e.g. 0.5 or 1.0) gives less reduction of the infragravity source term.
+	  :units:		-
+	  :default:		0.0
+	  :min:			0
+	  :max:			-
 	
 Different parameters influencing the given output by SFINCS can be changed, see below. 
 
@@ -568,7 +583,7 @@ Parameters for model output
 	  :units:		-
 	  :default:		0
 	storewavdir
-	  :description:		Flag to turn on writing away the wave direction from SnapWave on 'dtmapout' interval during simulation (storewavdir = 1)
+	  :description:		Flag to turn on writing away the wave direction from SnapWave on 'dtmapout' interval during simulation (storewavdir = 1). In the his output this also writes the directional spreading averaged over the SnapWave boundary points (point_dirspr).
 	  :units:		-
 	  :default:		0
 	storemeteo
