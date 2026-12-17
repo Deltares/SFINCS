@@ -142,7 +142,7 @@ module sfincs_lib
    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
    !
    build_revision = "$Rev: v2.5.1beta Hautacam+branch:stable_snapwave_version"
-   build_date     = "$Date: 2026-11-27"
+   build_date     = "$Date: 2026-12-17"
    !
    call write_startup_log()
    !
