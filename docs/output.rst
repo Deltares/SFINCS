@@ -230,7 +230,7 @@ The exception is the water level and depth at observation points (point_zs, poin
      - there is no wind (direction undefined)
    * - hm0, hm0ig (map and his)
      - there are no waves (H = 0, e.g. on dry SnapWave nodes)
-   * - tp, wavdir, cg, wave forces, beta, dw, df, srcig, alphaig, gam
+   * - tp, wavdir, cg, wave forces, beta, dw, df, srcig, alphaig, gam, point_dirspr, fac_ig_spreading, point_fac_ig_spreading
      - there are no incident waves (H = 0), as these are undefined there
    * - tpig, dwig, dfig, cgig
      - there are no infragravity waves (H_ig = 0)

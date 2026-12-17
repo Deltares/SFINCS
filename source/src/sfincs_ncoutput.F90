@@ -227,6 +227,7 @@ contains
    use sfincs_date
    use sfincs_data
    use sfincs_snapwave
+   use snapwave_data, only: igwaves, igfac_spreading
    use quadtree
    !
    implicit none
@@ -712,6 +713,14 @@ contains
               standard_name='snapwave_waterdepth')
       endif
       !
+      if (igwaves .and. igfac_spreading) then
+         !
+         call def_time_cell_float('fac_ig_spreading', map_file%fac_ig_spreading_varid, '-', &
+              'IG source term reduction factor for directional spreading', &
+              standard_name='ig_source_term_reduction_factor_spreading')
+         !
+      endif
+      !
       if (store_wave_direction) then
          call def_time_cell_float('wavdir', map_file%wavdir_varid, 'degrees', 'Mean wave angle (deg)', &
               standard_name='mean_wave_direction')
@@ -891,6 +900,7 @@ contains
    use sfincs_src_structures, only: nr_src_structures, src_struc_name, src_struc_type, structure_dike_breach
    use sfincs_discharges,     only: src_name, nr_discharge_points
    use sfincs_urban_drainage, only: nr_urban_drainage_zones, urb_zone_name
+   use snapwave_data,         only: igwaves, igfac_spreading
    !
    implicit none
    !
@@ -1110,9 +1120,19 @@ contains
       if (store_wave_direction) then
          call def_time_point_float('point_wavdir', his_file%wavdir_varid, 'degrees', 'Mean wave angle (deg)', &
               standard_name='mean_wave_direction')
-         ! point_dirspr is gathered in ncoutput_update_his but the put_var is
-         ! currently commented out — do not define here either, otherwise the
-         ! file carries an empty variable.
+         !
+         call def_time_point_float('point_dirspr', his_file%dirspr_varid, 'degrees', &
+              'Directional spreading (deg), mean over the SnapWave boundary points', &
+              standard_name='directional_spreading')
+         !
+      endif
+      !
+      if (igwaves .and. igfac_spreading) then
+         !
+         call def_time_point_float('point_fac_ig_spreading', his_file%fac_ig_spreading_varid, '-', &
+              'IG source term reduction factor for directional spreading', &
+              standard_name='ig_source_term_reduction_factor_spreading')
+         !
       endif
       !
       if (wavemaker) then
@@ -1371,7 +1391,7 @@ contains
    use sfincs_data
    use sfincs_nonhydrostatic
    use sfincs_snapwave
-   use snapwave_data, only: hmin
+   use snapwave_data, only: hmin, igwaves, igfac_spreading
    use quadtree
    !
    implicit none
@@ -1503,6 +1523,14 @@ contains
          call write_cell_var(map_file%ncid, map_file%beta_varid,          snapwave_beta,  ntmapout, use_sw_index=.true., mask=snapwave_H)
          call write_cell_var(map_file%ncid, map_file%snapwavedepth_varid, snapwave_depth, ntmapout, use_sw_index=.true., min_value=hmin)
       endif
+      !
+      if (igwaves .and. igfac_spreading) then
+         !
+         call write_cell_var(map_file%ncid, map_file%fac_ig_spreading_varid, snapwave_fac_ig_spreading, ntmapout, &
+              use_sw_index=.true., mask=snapwave_H)
+         !
+      endif
+      !
       if (store_wave_direction) then
          call write_cell_var(map_file%ncid, map_file%wavdir_varid, snapwave_mean_direction, ntmapout, use_sw_index=.true., &
               mask=snapwave_H)
@@ -1546,6 +1574,7 @@ contains
    use sfincs_src_structures, only: nr_src_structures, src_struc_q_now, src_struc_breach_width, src_struc_type, structure_dike_breach, src_struc_fraction_open
    use sfincs_discharges,     only: qtsrc, nr_discharge_points
    use sfincs_urban_drainage, only: nr_urban_drainage_zones, urban_drainage_q_total
+   use snapwave_data,         only: igwaves, igfac_spreading
    !
    implicit none
    !
@@ -1633,6 +1662,15 @@ contains
          if (store_wave_direction) then
             !
             call write_point_var(his_file%wavdir_varid, snapwave_mean_direction, nthisout, use_sw_index=.true., mask=snapwave_H)
+            call write_point_var(his_file%dirspr_varid, snapwave_directional_spreading, nthisout, use_sw_index=.true., &
+                 mask=snapwave_H)
+            !
+         endif
+         !
+         if (igwaves .and. igfac_spreading) then
+            !
+            call write_point_var(his_file%fac_ig_spreading_varid, snapwave_fac_ig_spreading, nthisout, use_sw_index=.true., &
+                 mask=snapwave_H)
             !
          endif
          !
@@ -1986,6 +2024,7 @@ contains
    ! Because of overlapping names, only important specific values from snapwave_data
    use snapwave_data, only: gamma, gammax, alpha, hmin, fw0, fw0_ig, dt, tol, dtheta, crit, nr_sweeps, baldock_exponent, baldock_ratio, &
        igwaves, alpha_ig, gamma_ig, gammax_ig, gamma_fac_br, shinc2ig, alphaigfac, baldock_ratio_ig, ig_opt, igherbers, tpig_opt, eeinc2ig, tinc2ig, &
+       igfac_spreading, igfac_xi, &
        snapwave_jonswapfile, snapwave_encfile, snapwave_bndfile, snapwave_bhsfile, snapwave_btpfile, snapwave_bwdfile, snapwave_bdsfile, upwfile, gridfile, &
        jonswapgam, Tpini, sector, fwratio, fwigratio   
    !
@@ -2093,6 +2132,7 @@ contains
         NF90(nf90_put_att(ncid, varid, 'bathtub',logical2int(bathtub)))
         NF90(nf90_put_att(ncid, varid, 'bathtub_fac_hs',bathtub_fac_hs))
         NF90(nf90_put_att(ncid, varid, 'bathtub_dt',bathtub_dt))
+        NF90(nf90_put_att(ncid, varid, 'bathtub_snapwave',logical2int(bathtub_snapwave)))
         NF90(nf90_put_att(ncid, varid, 'factor_wind',factor_wind))
         NF90(nf90_put_att(ncid, varid, 'factor_pres',factor_pres))
         NF90(nf90_put_att(ncid, varid, 'factor_prcp',factor_prcp))
@@ -2243,7 +2283,9 @@ contains
         NF90(nf90_put_att(ncid, varid, 'snapwave_shinc2ig',shinc2ig))
         NF90(nf90_put_att(ncid, varid, 'snapwave_alphaigfac',alphaigfac)) 
         NF90(nf90_put_att(ncid, varid, 'snapwave_baldock_ratio_ig',baldock_ratio_ig)) 
-        NF90(nf90_put_att(ncid, varid, 'snapwave_ig_opt',ig_opt))
+        NF90(nf90_put_att(ncid, varid, 'snapwave_ig_opt',ig_opt)) 
+        NF90(nf90_put_att(ncid, varid, 'snapwave_igfac_spreading',logical2int(igfac_spreading)))
+        NF90(nf90_put_att(ncid, varid, 'snapwave_igfac_xi',igfac_xi))
         NF90(nf90_put_att(ncid, varid, 'snapwave_use_herbers',logical2int(igherbers))) 
         NF90(nf90_put_att(ncid, varid, 'snapwave_tpig_opt',tpig_opt)) 
         NF90(nf90_put_att(ncid, varid, 'snapwave_eeinc2ig',eeinc2ig)) 

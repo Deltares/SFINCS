@@ -367,9 +367,11 @@ contains
    SwE    = 0.0
    SwA    = 0.0
    DoverE = 0.0
-   windspreadfac = 0.0
    Hmx_ig = 0.0
    gam    = 0.0
+   !
+   windspreadfac    = 0.0
+   fac_ig_spreading = 1.0
    !
    generate_upw = .true.
    exists = .true.
@@ -1481,8 +1483,10 @@ contains
    integer*1                                   :: md
    integer*1                                   :: nd
    integer*1                                   :: mnu
+   integer                                     :: icorner
    !
    logical                                     :: load_quadtree
+   logical                                     :: corner_inactive
    logical                                     :: n_odd
    logical                                     :: m_odd
    !
@@ -2298,7 +2302,12 @@ contains
          endif
       endif
       !
-      ! Add triangles around stair case boundaries
+      ! Add triangles around stair case boundaries. Where an inner node has two boundary
+      ! neighbours (wave boundary msk=2 or Neumann msk=3) and the cell diagonally between them
+      ! is missing or inactive, no quad is made there. Without this triangle the inner node has
+      ! no upwind points for the directions through the gap, so it is not an inner node in the
+      ! solver and its wave energy is never updated. A netCDF quadtree file keeps the cells
+      ! with snapwave_mask=0, so the corner cell is usually present but inactive.
       !
       ! Inactive cell top left
       !
@@ -2318,7 +2327,13 @@ contains
       ! Check for inactive cell top left
       !
       if (md == 0 .and. nu == 0 .and. md1 > 0 .and. nu1 > 0) then
-         if (msk_tmp(md1) == 2 .and. msk_tmp(nu1) == 2 .and. msk_tmp(ip) == 1 .and. quadtree_nu1(md1) == 0) then
+         !
+         icorner         = quadtree_nu1(md1)
+         corner_inactive = .true.
+         !
+         if (icorner > 0) corner_inactive = (msk_tmp(icorner) == 0)
+         !
+         if (msk_tmp(md1) >= 2 .and. msk_tmp(nu1) >= 2 .and. msk_tmp(ip) == 1 .and. corner_inactive) then
             !
             nfaces           = nfaces + 1
             faces(1, nfaces) = md1
@@ -2332,7 +2347,13 @@ contains
       ! Check for inactive cell bottom left
       !
       if (md == 0 .and. nd == 0 .and. md1 > 0 .and. nd1 > 0) then
-         if (msk_tmp(md1) == 2 .and. msk_tmp(nd1) == 2 .and. msk_tmp(ip) == 1 .and. quadtree_nd1(md1) == 0) then
+         !
+         icorner         = quadtree_nd1(md1)
+         corner_inactive = .true.
+         !
+         if (icorner > 0) corner_inactive = (msk_tmp(icorner) == 0)
+         !
+         if (msk_tmp(md1) >= 2 .and. msk_tmp(nd1) >= 2 .and. msk_tmp(ip) == 1 .and. corner_inactive) then
             !
             nfaces           = nfaces + 1
             faces(1, nfaces) = md1
@@ -2346,7 +2367,13 @@ contains
       ! Check for inactive cell top right
       !
       if (mu == 0 .and. nu == 0 .and. mu1 > 0 .and. nu1 > 0) then
-         if (msk_tmp(mu1) == 2 .and. msk_tmp(nu1) == 2 .and. msk_tmp(ip) == 1 .and. quadtree_nu1(mu1) == 0) then
+         !
+         icorner         = quadtree_nu1(mu1)
+         corner_inactive = .true.
+         !
+         if (icorner > 0) corner_inactive = (msk_tmp(icorner) == 0)
+         !
+         if (msk_tmp(mu1) >= 2 .and. msk_tmp(nu1) >= 2 .and. msk_tmp(ip) == 1 .and. corner_inactive) then
             !
             nfaces           = nfaces + 1
             faces(1, nfaces) = ip
@@ -2360,7 +2387,13 @@ contains
       ! Check for inactive cell bottom right
       !
       if (mu == 0 .and. nd == 0 .and. mu1 > 0 .and. nd1 > 0) then
-         if (msk_tmp(mu1) == 2 .and. msk_tmp(nd1) == 2 .and. msk_tmp(ip) == 1 .and. quadtree_nd1(mu1) == 0) then
+         !
+         icorner         = quadtree_nd1(mu1)
+         corner_inactive = .true.
+         !
+         if (icorner > 0) corner_inactive = (msk_tmp(icorner) == 0)
+         !
+         if (msk_tmp(mu1) >= 2 .and. msk_tmp(nd1) >= 2 .and. msk_tmp(ip) == 1 .and. corner_inactive) then
             !
             nfaces           = nfaces + 1
             faces(1, nfaces) = ip

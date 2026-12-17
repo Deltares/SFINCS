@@ -49,6 +49,11 @@ module snapwave_infragravity
    !     Add the steep slope (beta > 0.07) contribution to the infragravity shoaling parameter alphaig.
    !     Called from: determine_infragravity_source_sink_term (snapwave_infragravity)
    !
+   !   ig_spreading_reduction_factor(hsmean, tpmean, dsmean, xi)
+   !     Reduction factor on the infragravity source term for directional spreading
+   !     (van Ormondt et al., 2021).
+   !     Called from: compute_wave_field (snapwave_solver)
+   !
    ! ------------ Copyright notice SnapWave ------------
    !
    ! Copyright (C)  Stichting Deltares, 2023-2026.
@@ -867,7 +872,7 @@ module snapwave_infragravity
    !
    !
    subroutine determine_infragravity_source_sink_term(inner, no_nodes, ntheta, w, ds, prev, dtheta, cg_ig, nwav, depth, zb, H, ee, ee_ig, ig_opt, alphaigfac, alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br, &
-                                                      gam_local)
+                                                      gam_local, fac_ig_spreading)
     !
     ! Determining of IG source term as defined in Leijnse et al. 2024
     !
@@ -877,30 +882,31 @@ module snapwave_infragravity
     ! NOTE - This is based on the energy in the previous SnapWave timestep 'ee' and 'ee_ig', and waveheight 'H', which should therefore be made available.
     !
     ! Input:
-    !   inner         : mask of the inner nodes (not on a boundary)
-    !   no_nodes      : number of grid nodes
-    !   ntheta        : number of wave directions
-    !   w             : weights of the two upwind nodes, per direction and node
-    !   ds            : distance to the upwind point, per direction and node
-    !   prev          : indices of the two upwind nodes, per direction and node
-    !   dtheta        : directional resolution [rad]
-    !   cg_ig         : infragravity group velocity [m/s]
-    !   nwav          : ratio of group to phase velocity n [-]
-    !   depth         : water depth [m]
-    !   zb            : bed level [m]
-    !   H             : wave height [m]
-    !   ee            : wave energy density, per direction and node
-    !   ee_ig         : infragravity energy density, per direction and node
-    !   ig_opt        : infragravity wave option
-    !   alphaigfac    : factor on the infragravity shoaling source term
-    !   gamma         : breaker index gamma [-]
-    !   gamma_fac_br  : factor on gamma for the maximum incident wave height
+    !   inner            : mask of the inner nodes (not on a boundary)
+    !   no_nodes         : number of grid nodes
+    !   ntheta           : number of wave directions
+    !   w                : weights of the two upwind nodes, per direction and node
+    !   ds               : distance to the upwind point, per direction and node
+    !   prev             : indices of the two upwind nodes, per direction and node
+    !   dtheta           : directional resolution [rad]
+    !   cg_ig            : infragravity group velocity [m/s]
+    !   nwav             : ratio of group to phase velocity n [-]
+    !   depth            : water depth [m]
+    !   zb               : bed level [m]
+    !   H                : wave height [m]
+    !   ee               : wave energy density, per direction and node
+    !   ee_ig            : infragravity energy density, per direction and node
+    !   ig_opt           : infragravity wave option
+    !   alphaigfac       : factor on the infragravity shoaling source term
+    !   gamma            : breaker index gamma [-]
+    !   gamma_fac_br     : factor on gamma for the maximum incident wave height
+    !   fac_ig_spreading : reduction factor for directional spreading [-]
     !
     ! Input/output:
-    !   alphaig_local : local infragravity shoaling parameter, per direction and node
-    !   beta_local    : local bed slope, per direction and node
-    !   srcig_local   : infragravity source/sink term, per direction and node
-    !   gam_local     : incident wave height over water depth ratio, per direction and node
+    !   alphaig_local    : local infragravity shoaling parameter, per direction and node
+    !   beta_local       : local bed slope, per direction and node
+    !   srcig_local      : infragravity source/sink term, per direction and node
+    !   gam_local        : incident wave height over water depth ratio, per direction and node
     !
     ! Called from: solve_energy_balance2Dstat (snapwave_solver)
     !   
@@ -925,6 +931,7 @@ module snapwave_infragravity
     real*4, intent(in)                               :: dtheta          ! directional resolution  
     real*4, intent(in)                               :: gamma           ! coefficients in Baldock wave breaking dissipation    
     real*4, intent(in)                               :: gamma_fac_br    ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point
+    real*4, intent(in)                               :: fac_ig_spreading ! reduction factor for directional spreading (van Ormondt et al., 2021), uniform in space
     !
     ! Inout variables
     !
@@ -1107,6 +1114,11 @@ module snapwave_infragravity
                            !
                            srcig_local(itheta, k) = transition_factor * srcig_local(itheta, k)                           
                            !
+                           ! Reduction for directional spreading (van Ormondt et al., 2021).
+                           ! Since the IG source term scales with sqrt(E_ig), the resulting Hm0,ig scales linearly with this factor.
+                           !
+                           srcig_local(itheta, k) = fac_ig_spreading * srcig_local(itheta, k)
+                           !
                         endif                      
                         !                                        
                     else  ! TL: option to add future parameterisations here for e.g. breakpoint forcing at coral reef type coasts
@@ -1231,6 +1243,64 @@ module snapwave_infragravity
    alphaig = min(alphaig, 1.0)
    !
    end subroutine estimate_shoaling_parameter_alphaig_steep_slopes
+   !
+   !
+   function ig_spreading_reduction_factor(hsmean, tpmean, dsmean, xi) result(fac)
+      !
+      ! Reduction factor on the infragravity source term for the directional spreading of the
+      ! incident waves, following van Ormondt et al. (2021), J. Mar. Sci. Eng. 9(11), 1185:
+      !
+      !   f_D = exp(-0.048 * D**0.67 * (1 - tanh(0.51 * xi)))
+      !
+      ! with D the boundary mean directional spreading [deg] and xi the surf similarity
+      ! parameter, a user-defined constant (snapwave_igfac_xi, default 0). With xi = 0 this
+      ! reduces to exp(-0.048 * D**0.67); a larger xi weakens the spreading reduction.
+      !
+      ! Note on xi: for now xi is not computed from the local bed slope and wave steepness, but
+      ! used as a tuning parameter that is set to 0 by default (so without physical meaning).
+      ! This gives good results for mild beaches. If the reduction appears too strong (e.g. IG
+      ! wave heights underestimated), xi can be increased to reduce the IG source term a bit
+      ! less (e.g. xi = 0.5 or 1.0).
+      ! The factor was derived for Hm0,ig; since the IG source term scales with sqrt(E_ig),
+      ! Hm0,ig scales linearly with a factor on the source term, so the factor is applied to
+      ! the source term directly. As D and xi are constant in space, so is the factor.
+      !
+      ! Input:
+      !   hsmean : boundary mean significant wave height Hm0 [m]
+      !   tpmean : boundary mean peak wave period [s]
+      !   dsmean : boundary mean directional spreading [rad]
+      !   xi     : surf similarity parameter [-]
+      !
+      ! Output:
+      !   fac    : reduction factor on the IG source term [-]
+      !
+      ! Called from: compute_wave_field (snapwave_solver)
+      !
+      implicit none
+      !
+      real*4, intent(in) :: hsmean
+      real*4, intent(in) :: tpmean
+      real*4, intent(in) :: dsmean
+      real*4, intent(in) :: xi
+      real*4             :: fac
+      !
+      real*4             :: pi
+      real*4             :: dsdeg
+      !
+      ! No incident waves at the boundary (e.g. wind-only run): no reduction
+      !
+      if (hsmean <= 0.0 .or. tpmean <= 0.0) then
+         !
+         fac = 1.0
+         return
+         !
+      endif
+      !
+      pi    = 4.0 * atan(1.0)
+      dsdeg = dsmean * 180.0 / pi
+      fac   = exp(-0.048 * dsdeg**0.67 * (1.0 - tanh(0.51 * xi)))
+      !
+   end function ig_spreading_reduction_factor
    !
 
                
