@@ -262,6 +262,7 @@ module sfincs_ncoutput_helpers
       integer :: hm0_varid, hm0ig_varid, zsm_varid, tp_varid, tpig_varid, wavdir_varid, dirspr_varid
       integer :: fac_ig_spreading_varid
       integer :: dw_varid, df_varid, dwig_varid, dfig_varid, cg_varid, beta_varid, srcig_varid, alphaig_varid
+      integer :: cgig_varid, gam_varid
       integer :: runup_gauge_name_varid, runup_gauge_zs_varid
       !
    end type

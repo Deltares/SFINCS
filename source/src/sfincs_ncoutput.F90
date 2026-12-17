@@ -1156,6 +1156,13 @@ contains
          call def_time_point_float('point_cg', his_file%cg_varid, 'm/s', 'wave group velocity', &
               standard_name='wave_group_velocity')
          !
+         call def_time_point_float('point_cgig', his_file%cgig_varid, 'm/s', 'infragravity wave group velocity', &
+              standard_name='infragravity_wave_velocity')
+         !
+         call def_time_point_float('point_gam', his_file%gam_varid, '-', &
+              'incident wave height over water depth ratio used in alphaig (max over directions)', &
+              standard_name='local_wave_height_water_depth_ratio')
+         !
          call def_time_point_float('point_beta', his_file%beta_varid, '-', 'directionally averaged normalised bed slope', &
               standard_name='directionally_averaged_local_bed_slope')
          !
@@ -1678,6 +1685,8 @@ contains
             call write_point_var(his_file%dwig_varid,    snapwave_Dwig,    nthisout, use_sw_index=.true., mask=snapwave_H_ig)
             call write_point_var(his_file%dfig_varid,    snapwave_Dfig,    nthisout, use_sw_index=.true., mask=snapwave_H_ig)
             call write_point_var(his_file%cg_varid,      snapwave_cg,      nthisout, use_sw_index=.true., mask=snapwave_H)
+            call write_point_var(his_file%cgig_varid,    snapwave_cgig,    nthisout, use_sw_index=.true., mask=snapwave_H_ig)
+            call write_point_var(his_file%gam_varid,     snapwave_gam,     nthisout, use_sw_index=.true., mask=snapwave_H)
             call write_point_var(his_file%beta_varid,    snapwave_beta,    nthisout, use_sw_index=.true., mask=snapwave_H)
             call write_point_var(his_file%srcig_varid,   snapwave_srcig,   nthisout, use_sw_index=.true., mask=snapwave_H)
             call write_point_var(his_file%alphaig_varid, snapwave_alphaig, nthisout, use_sw_index=.true., mask=snapwave_H)
@@ -2014,7 +2023,7 @@ contains
    !
    ! Because of overlapping names, only important specific values from snapwave_data
    use snapwave_data, only: gamma, gammax, alpha, hmin, fw0, fw0_ig, dt, tol, dtheta, crit, nr_sweeps, baldock_exponent, baldock_ratio, &
-       igwaves, alpha_ig, gamma_ig, gamma_fac_br, shinc2ig, alphaigfac, baldock_ratio_ig, ig_opt, igherbers, tpig_opt, eeinc2ig, tinc2ig, &
+       igwaves, alpha_ig, gamma_ig, gammax_ig, gamma_fac_br, shinc2ig, alphaigfac, baldock_ratio_ig, ig_opt, igherbers, tpig_opt, eeinc2ig, tinc2ig, &
        igfac_spreading, igfac_xi, &
        snapwave_jonswapfile, snapwave_encfile, snapwave_bndfile, snapwave_bhsfile, snapwave_btpfile, snapwave_bwdfile, snapwave_bdsfile, upwfile, gridfile, &
        jonswapgam, Tpini, sector, fwratio, fwigratio   
@@ -2269,6 +2278,7 @@ contains
         NF90(nf90_put_att(ncid, varid, 'snapwave_igwaves',logical2int(igwaves)))
         NF90(nf90_put_att(ncid, varid, 'snapwave_alpha_ig',alpha_ig)) 
         NF90(nf90_put_att(ncid, varid, 'snapwave_gammaig',gamma_ig))
+        NF90(nf90_put_att(ncid, varid, 'snapwave_gammaxig',gammax_ig))
         NF90(nf90_put_att(ncid, varid, 'snapwave_gamma_fac_br',gamma_fac_br))
         NF90(nf90_put_att(ncid, varid, 'snapwave_shinc2ig',shinc2ig))
         NF90(nf90_put_att(ncid, varid, 'snapwave_alphaigfac',alphaigfac)) 

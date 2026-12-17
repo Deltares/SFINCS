@@ -107,7 +107,8 @@ module snapwave_data
    !
    real*4,  dimension(:),       allocatable    :: beta
    real*4,  dimension(:),       allocatable    :: srcig
-   real*4,  dimension(:),       allocatable    :: alphaig   
+   real*4,  dimension(:),       allocatable    :: alphaig
+   real*4,  dimension(:),       allocatable    :: gam                     ! local incident wave height over water depth ratio (max over directions)
    !
    integer*4,  dimension(:),     allocatable    :: index_snapwave_in_quadtree
    integer*4,  dimension(:),     allocatable    :: index_quadtree_in_snapwave
@@ -294,6 +295,7 @@ module snapwave_data
    !
    integer                                   :: ig_opt          ! option of IG wave settings (1 = default = conservative shoaling based dSxx and Baldock breaking)   
    real*4                                    :: alpha_ig,gamma_ig ! coefficients in Baldock wave breaking dissipation model for IG waves
+   real*4                                    :: gammax_ig       ! max IG wave height/water depth ratio
    real*4                                    :: gamma_fac_br    ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point   
    real*4                                    :: shinc2ig        ! Ratio of how much of the calculated IG wave source term, is subtracted from the incident wave energy (0-1, 0=default)
    real*4                                    :: alphaigfac      ! Multiplication factor for IG shoaling source/sink term, default = 1.0
@@ -303,7 +305,7 @@ module snapwave_data
    real*4                                    :: Tinc2ig         ! ratio compared to period Tinc to estimate Tig 
    !
    real*4                                    :: baldock_ratio_ig   ! option controlling from what depth wave breaking should take place for IG waves: (Hk>baldock_ratio*Hmx(k)), default baldock_ratio_ig=0.2    
-   integer                                   :: tpig_opt        ! IG wave period option based on Herbers calculated spectrum, only used if igherbers = true. Options are: 1=Tm01 (default), 2=Tpsmooth, 3=Tp, 4=Tm-1,0    
+   integer                                   :: tpig_opt        ! IG wave period option based on Herbers calculated spectrum, only used if igherbers = true. Options are: 1=Tm01 (default), 2=Tpsmooth, 3=Tp, 4=Tm-1,0
    !
    ! Switches
    logical                                   :: igwaves             ! switch whether include IG or not

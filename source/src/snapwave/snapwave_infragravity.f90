@@ -45,6 +45,10 @@ module snapwave_infragravity
    !     relative depth.
    !     Called from: determine_infragravity_source_sink_term (snapwave_infragravity)
    !
+   !   estimate_shoaling_parameter_alphaig_steep_slopes(beta, gam, alphaig)
+   !     Add the steep slope (beta > 0.07) contribution to the infragravity shoaling parameter alphaig.
+   !     Called from: determine_infragravity_source_sink_term (snapwave_infragravity)
+   !
    !   ig_spreading_reduction_factor(hsmean, tpmean, dsmean, xi)
    !     Reduction factor on the infragravity source term for directional spreading
    !     (van Ormondt et al., 2021).
@@ -868,7 +872,7 @@ module snapwave_infragravity
    !
    !
    subroutine determine_infragravity_source_sink_term(inner, no_nodes, ntheta, w, ds, prev, dtheta, cg_ig, nwav, depth, zb, H, ee, ee_ig, ig_opt, alphaigfac, alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br, &
-                                                      fac_ig_spreading)
+                                                      gam_local, fac_ig_spreading)
     !
     ! Determining of IG source term as defined in Leijnse et al. 2024
     !
@@ -902,6 +906,7 @@ module snapwave_infragravity
     !   alphaig_local    : local infragravity shoaling parameter, per direction and node
     !   beta_local       : local bed slope, per direction and node
     !   srcig_local      : infragravity source/sink term, per direction and node
+    !   gam_local        : incident wave height over water depth ratio, per direction and node
     !
     ! Called from: solve_energy_balance2Dstat (snapwave_solver)
     !   
@@ -925,7 +930,7 @@ module snapwave_infragravity
     real*4, intent(in)                               :: alphaigfac      ! Multiplication factor for IG shoaling source/sink term, default = 1.0
     real*4, intent(in)                               :: dtheta          ! directional resolution  
     real*4, intent(in)                               :: gamma           ! coefficients in Baldock wave breaking dissipation    
-    real*4, intent(in)                               :: gamma_fac_br    ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point    
+    real*4, intent(in)                               :: gamma_fac_br    ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point
     real*4, intent(in)                               :: fac_ig_spreading ! reduction factor for directional spreading (van Ormondt et al., 2021), uniform in space
     !
     ! Inout variables
@@ -933,6 +938,7 @@ module snapwave_infragravity
     real*4, dimension(:,:), intent(inout)            :: alphaig_local   ! Local infragravity wave shoaling parameter alpha
     real*4, dimension(:,:), intent(inout)            :: srcig_local     ! Energy source/sink term because of IG wave shoaling
     real*4, dimension(ntheta,no_nodes), intent(inout):: beta_local      ! Local bed slope based on bed level per direction
+    real*4, dimension(ntheta,no_nodes), intent(inout):: gam_local       ! Local incident wave height over water depth ratio, per direction
     !
     ! Internal variables
     !
@@ -1049,6 +1055,8 @@ module snapwave_infragravity
                     !
                     gam = max(0.5 * (Hprev(itheta) / depthprev(itheta,k) + H(k) / depth(k)), 0.0) ! mean gamma over current and upwind point
                     !
+                    gam_local(itheta, k) = gam
+                    !
                     ! Determine dSxx and IG source/sink term 'srcig'
                     !
                     if (ig_opt == 1 .or. ig_opt == 2) then 
@@ -1056,7 +1064,11 @@ module snapwave_infragravity
                         ! Calculate shoaling parameter alpha_ig following Leijnse et al. (2024)
                         !  
                         call estimate_shoaling_parameter_alphaig(beta_local(itheta, k), gam, alphaig_local(itheta, k)) ! [input, input, output]
-                        !                
+                        !
+                        ! Steep slope addition, for beta > 0.07 (not covered in the training dataset of Leijnse et al. 2024)
+                        !
+                        call estimate_shoaling_parameter_alphaig_steep_slopes(beta_local(itheta, k), gam, alphaig_local(itheta, k)) ! [input, input, inout]
+                        !
                         ! Now calculate source term component
                         !         
                         ! Newest dSxx/dx based method, using estimate of Sxx(k) using conservative shoaling
@@ -1109,7 +1121,7 @@ module snapwave_infragravity
                            !
                         endif                      
                         !                                        
-                    else  ! TL: option to add future parameterisations here for e.g. coral reef type coasts
+                    else  ! TL: option to add future parameterisations here for e.g. breakpoint forcing at coral reef type coasts
                         !
                         srcig_local(itheta, k) = 0.0
                         !
@@ -1190,7 +1202,47 @@ module snapwave_infragravity
    alphaig = max(alphaig, 0.0)
    alphaig = min(alphaig, 1.0)   
    !             
-   end subroutine estimate_shoaling_parameter_alphaig 
+   end subroutine estimate_shoaling_parameter_alphaig
+   !
+   !
+   subroutine estimate_shoaling_parameter_alphaig_steep_slopes(beta, gam, alphaig)
+   !
+   ! Add the steep slope contribution to the infragravity shoaling parameter alphaig, for bed
+   ! slopes steeper than beta_min that were not covered in the training dataset of Leijnse et al.
+   ! (2024) - as in Elmessary et al. (2027):
+   !
+   !   alphaig = alphaig + fac * max(beta - beta_min, 0)**expo * max(gam_max - gam, 0)
+   !
+   ! The total alphaig is limited between 0 and 1.
+   !
+   ! Input:
+   !   beta    : local bed slope [-]
+   !   gam     : ratio of wave height to water depth [-]
+   !
+   ! Input/output:
+   !   alphaig : infragravity shoaling parameter [-]
+   !
+   ! Called from: determine_infragravity_source_sink_term (snapwave_infragravity)
+   !
+   implicit none
+   !
+   real*4, intent(in)                :: beta
+   real*4, intent(in)                :: gam
+   real*4, intent(inout)             :: alphaig
+   !
+   real*4, parameter                 :: fac      = 0.1  ! multiplication factor [-]
+   real*4, parameter                 :: beta_min = 0.07 ! bed slope above which the addition starts [-]
+   real*4, parameter                 :: expo     = 0.6  ! exponent of the bed slope term [-]
+   real*4, parameter                 :: gam_max  = 1.0  ! wave height over depth ratio above which the addition is 0 [-]
+   !
+   alphaig = alphaig + fac * (max(beta - beta_min, 0.0) ** expo) * max(gam_max - gam, 0.0)
+   !
+   ! Limit total alphaig between [0, 1] to prevent large overshoots in case of low gamma and very small beta
+   !
+   alphaig = max(alphaig, 0.0)
+   alphaig = min(alphaig, 1.0)
+   !
+   end subroutine estimate_shoaling_parameter_alphaig_steep_slopes
    !
    !
    function ig_spreading_reduction_factor(hsmean, tpmean, dsmean, xi) result(fac)
