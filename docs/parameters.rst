@@ -406,6 +406,33 @@ More parameters for model input (only for advanced users)
 	  :units:		-
 	  :default:		bin
 
+	**Bathtub mode:**
+	
+	bathtub
+	  :description:		Bathtub mode: the water level in every cell is interpolated from the boundary water levels, without solving the flow. Discharges, drainage structures, infiltration, precipitation and atmospheric pressure are switched off.
+	  :units:		logical
+	  :default:		False
+	  :min:			False
+	  :max:			True
+	bathtub_dt
+	  :description:		Time step in bathtub mode, also used as his output interval. When not set (-999), dtmapout is used.
+	  :units:		s
+	  :default:		-999 (= dtmapout)
+	  :min:			0
+	  :max:			Inf
+	bathtub_fachs
+	  :description:		In bathtub mode with snapwave = 1, the boundary water levels are raised by bathtub_fachs times the wave height from the SnapWave wave boundary conditions (snapwave_bndfile, snapwave_jonswapfile or netsnapwavefile), as an estimate of wave setup. This is the only wave setup in bathtub mode, also with bathtub_snapwave = 1. The setup is on by default whenever bathtub = 1 and snapwave = 1 with wave boundary conditions; set bathtub_fachs = 0 to run without it.
+	  :units:		-
+	  :default:		0.2
+	  :min:			0.0
+	  :max:			Inf
+	bathtub_snapwave - added from SFINCS v2.5.1 onwards
+	  :description:		In bathtub mode with snapwave = 1, also run the full SnapWave solver on the bathtub water levels, so that the wave fields are available in the output. Wind growth in SnapWave (snapwave_wind = 1) is supported. The SnapWave results do not change the water levels: the wave setup is still bathtub_fachs times the offshore wave height from the SnapWave wave boundary conditions (e.g. snapwave_bhsfile), as without bathtub_snapwave, and not the setup that the wave forces of the SnapWave run would give. The bathtub water levels, including this setup, are the water levels SnapWave runs on.
+	  :units:		logical
+	  :default:		False
+	  :min:			False
+	  :max:			True
+
 	**Drag coefficients:**
 	
 	cdnrb
