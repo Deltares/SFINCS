@@ -52,11 +52,15 @@ contains
    integer nmq_right
    integer nmq_left, nmq_up, nmq_down, nmq_upright, nmq_upleft, nmq_downright, nmq_downleft
    
-   real,    parameter :: target_length = 500.0
-   integer, parameter :: max_candidates = 10
+   real,    parameter :: target_length = 1000.0
+   integer, parameter :: max_candidates = 100
    ! Temporary arrays for sorting
    real    :: dist_arr(nrstructures)
    integer :: idx_arr(nrstructures)
+   integer :: k, n_closest, n_valid
+   real    :: temp_dist,dist, total_length
+   integer :: temp_idx
+   logical :: found 
    
    !
    logical :: ok
@@ -146,8 +150,10 @@ contains
       qtsrc = 0.0
       ! These are needed to remember the previous breach width and write the breach width and breach level as output
       allocate(breach_width(ndrn))
+      allocate(breach_width_old(ndrn))
       allocate(breach_level_gather(ndrn))
       breach_width = 0.0
+      breach_width_old = 0.0
       breach_level_gather = 0.0
       
       ! These are needed to know if breach has started or not
@@ -257,14 +263,21 @@ contains
       allocate(drainage_type(ndrn))
       allocate(drainage_params(ndrn, 6))
       allocate(drainage_status(ndrn))
+      allocate(drainage_status2(ndrn))
+
       allocate(drainage_distance(ndrn))
       allocate(drainage_fraction_open(ndrn))
+      allocate(drainage_fraction_open2(ndrn))
+
       !
       drainage_params = 0.0
       drainage_distance = 0.0
       drainage_fraction_open = 1.0   ! initially fully open (should fix this based on zmin and zmax in params)
+      drainage_fraction_open2 = 0.0   ! initially fully closed (should fix this based on zmin and zmax in params)
+
       drainage_status = 1            ! open (0=closed, 1=open, 2=closing, 3=opening)
-      
+      drainage_status2 = 0            ! closed (0=closed, 1=open, 2=closing, 3=opening)
+
 
              
       ! These are needed for Visser
@@ -279,6 +292,12 @@ contains
       allocate(discharge_t2(ndrn))
       allocate(t2_Visser(ndrn))
       allocate(end_breaching(ndrn)) ! After phase 5 is done you can't go back to phase 4
+      
+      ! For finding the closest structure points to the drainage point
+      allocate(drn_structure_indices(max_candidates, ndrn))
+      allocate(drn_n_structures(ndrn))
+      drn_structure_indices = 0
+      drn_n_structures      = 0
       
       
       t2_Visser = 9e+38
@@ -301,13 +320,13 @@ contains
             !
             npars = 1
             !
-         elseif (drainage_type(idrn) == 4 .or. drainage_type(idrn) == 5) then
+         elseif (drainage_type(idrn) == 4 .or. drainage_type(idrn) == 5 .or. drainage_type(idrn)==6 .OR. drainage_type(idrn)==7) then
             !
             ! Controlled gate (6 parameters : width, sill elevation, manning, zmin, zmax, closing time)
             !
             npars = 6
             !
-         elseif (drainage_type(idrn)==6 .or. drainage_type(idrn)==7 .or. drainage_type(idrn)==8 .or. drainage_type(idrn)==9 .or. drainage_type(idrn)==10 .or. drainage_type(idrn)==11 .or. drainage_type(idrn)==12 .or. drainage_type(idrn)==13) then
+         elseif (drainage_type(idrn)==8 .or. drainage_type(idrn)==9 .or. drainage_type(idrn)==10 .or. drainage_type(idrn)==11 .or. drainage_type(idrn)==12 .or. drainage_type(idrn)==13) then
             !
 			! Dike breaching
             ! Drainage_type 6: Verheij with submerge or free flow formula (6 parameters: z_crest, tbreach, z_min, B0, t_0, dike_core)
@@ -462,9 +481,88 @@ contains
          !
          drainage_distance(idrn) = sqrt( (xsrc_tmp - xsnk_tmp)**2 + (ysrc_tmp - ysnk_tmp)**2 )
          !
+         
+         
+         if (drainage_type(idrn) >5) then
+             !
+             ! Find per drainage point the closest structure points with total length >= 500m
+             !
+             do istruc = 1, nrstructures
+                ip    = structure_uv_index(istruc)
+                nm    = uv_index_z_nm(ip)
+                x_str = z_xz(nm)
+                y_str = z_yz(nm)
+                dist_arr(istruc) = SQRT((xsnk_tmp - x_str)**2 + (ysnk_tmp - y_str)**2)
+                idx_arr(istruc)  = istruc
+            
+            enddo
+        
+            ! Partial selection sort to find the max_candidates closest points
+            n_closest = MIN(max_candidates, nrstructures)
+
+            do k = 1, n_closest
+                ! Find minimum distance from position k onwards
+                n_valid = k
+                do istruc = k + 1, nrstructures
+                    if (dist_arr(istruc) < dist_arr(n_valid)) then
+                        n_valid = istruc
+                    endif
+                enddo
+                ! Swap k and n_valid
+            
+                temp_dist          = dist_arr(k)
+                temp_idx           = idx_arr(k)
+                dist_arr(k)        = dist_arr(n_valid)
+                idx_arr(k)         = idx_arr(n_valid)
+                dist_arr(n_valid)  = temp_dist
+                idx_arr(n_valid)   = temp_idx
+            enddo
+        
+            ! Now idx_arr(1:n_closest) are the n_closest structure indices sorted by distance
+            ! Accumulate lengths until we reach target_length
+            total_length = 0.0
+            found        = .false.
+            n_valid      = 0
+
+
+            do k = 1, n_closest
+                istruc       = idx_arr(k)
+                total_length = total_length + structure_length_original(istruc)
+                n_valid      = k
+                if (total_length >= target_length) then
+                    found = .true.
+                    exit
+                endif
+                !write(logstr,'(a,i4,a,i4,a,f12.4,a,f12.4)') &
+                !                            'Drainage: ', idrn, &
+                !                            ' - idx_arr(k): ', idx_arr(k), &
+                !                            ' -  structure_length_original(istruc)', structure_length_original(istruc), ' - total_length: ', total_length
+                !call write_log(logstr, 1)
+            enddo
+        
+            ! Check if we reached target length
+            if (.not. found) then
+                write(logstr,'(a,i0,a,f10.2,a,f10.2,a,f10.2,a,i0,a)') &
+                    'WARNING: drainage point ', idrn, &
+                    ' at (', xsnk_tmp, ',', ysnk_tmp, ') — could not reach target length of ', target_length, 'm with ', &
+                    max_candidates, ' closest structure points. Increase max_candidates.'
+                call write_log(logstr, 1)
+            endif
+
+            ! Store results
+            drn_n_structures(idrn) = n_valid
+            do k = 1, n_valid
+                drn_structure_indices(k, idrn) = idx_arr(k)
+            !    write(logstr,'(a,i4,a,i4,a,i4,a,f12.4)') &
+            !                                'Drainage: ', idrn, &
+            !                                ' - k: ', k, &
+            !                                ' - idx_arr(k) ', idx_arr(k), ' - dist_arr(k): ', dist_arr(k)
+           !     call write_log(logstr, 1)
+            enddo
+        end if
       enddo
       !
-      
+
       
       deallocate(xsrc)
       deallocate(ysrc)
@@ -484,28 +582,10 @@ contains
    endif
    !
    
-   !
-   ! Find per drainage point the closest structure points with total length >= 500m
-   !
    
-   do idrn = 1, ndrn
+   
 
-        do istruc = 1, nrstructures
-            ip    = structure_uv_index(istruc)
-            nm    = uv_index_z_nm(ip)
-            x_str = z_xz(nm)
-            y_str = z_yz(nm)
-            dist_arr(istruc) = SQRT((xsnk_tmp - x_str)**2 + (ysnk_tmp - y_str)**2)
-            idx_arr(istruc)  = istruc
-            write(logstr,'(a,i4,a,i4,a,f12.4,a,f12.4)') &
-                                        'Drainage: ', idrn, &
-                                        ' - structure: ', ip, &
-                                        ' - x_str: ', x_str, ' - y_str: ', y_str
-            call write_log(logstr, 1)
-        enddo
-       !
-        
-   enddo
+   
    
    
    
@@ -547,7 +627,7 @@ contains
    real*4           :: cell_width,zs_polder, r,h_crit
    real*4           :: hm01, tm01, Rc, Lm01, sm10, breaker_parameter, Cd, dike_normal_deg, wave_direction_deg,uc_cumbelas
    real*4           :: Ru2, Ru2_max, u, Pov, N_ow, D_step, angle_dike_wave, gamma_beta, gamma_f, gamma_b, include_discharge
-   real*4           :: dh, h_up, h_down, h_breach_sub, h_diff, threshold, epsilon, qq_free, qq_sub, smooth_sign
+   real*4           :: dh, h_up, h_down, h_breach_sub, h_diff, threshold, epsilon, qq_free, qq_sub, smooth_sign,mu_A
    character*256 :: formula
    type(NormalFlow) :: results_t1,results_t2,results_t3,results_t4,results_t5
    
@@ -561,6 +641,7 @@ contains
    !
    ! Compute instantaneous discharges from point sources
    !
+   
    if (nsrc > 0) then
       do itsrc = itsrclast, ntsrc
          ! Find first point in time series large than t
@@ -581,6 +662,7 @@ contains
       !
       !$acc serial, present( z_volume, zs, zb, nmindsrc, qtsrc, drainage_type, drainage_params )
       do idrn = 1, ndrn
+          breach_width_old(idrn) = breach_width(idrn)
          !
          jin  = nsrc + idrn * 2 - 1
          jout = nsrc + idrn * 2
@@ -736,7 +818,7 @@ contains
                   !
                case(5)
                   !
-                  ! Controlled gate. Gate opens and closes at set user input times (only, and once), still using closing time.
+                  ! Controlled gate starts open. Gate opens and closes at set user input times (only, and once), still using closing time.
                   !
                   wdt   = drainage_params(idrn, 1)                        ! width
                   zsill = drainage_params(idrn, 2)                        ! sill elevation
@@ -823,6 +905,7 @@ contains
                   endif
                   !
                   drainage_fraction_open(idrn) = frac
+                  
                   !
                   ! Use Bates et al. (2010) formulation to include inertia effects
                   !
@@ -834,282 +917,203 @@ contains
                   ! 
                case(6)
                   !
-                  ! Dike breaching based on Verheij (2003) 
-                  ! Discharge through breach based on submerge and free flow equations
-                  ! Return flow is included
-                  ! Flow through breach has no time limitation, breach is widening if outside water level is higher than inside or vise versa
-                  !   
-                  z_crest  = drainage_params(idrn, 1)              ! initial crest level
-                  tbreach   = drainage_params(idrn, 2)             ! time of breaching
-                  z_min  = drainage_params(idrn, 3)                ! lowest elevation of breach
-                  B0   = drainage_params(idrn, 4)                  ! initial breach width  
-                  t_0  = drainage_params(idrn, 5)                  ! time to reach lowest breach elevation
-                  dike_core = drainage_params(idrn, 6)             ! material of dike core (1 = sand, 2 = clay and 3=dune)
+                  ! Controlled gate starts closed. Gate opens and closes at set user input times (only, and once), still using closing time.
                   !
-				  t_phase1 = tbreach + t_0
-				  m_afvoercoeff = 1.0   ! afvoercoefficient
+                  mu_A   = drainage_params(idrn, 1)                        ! width
+                  zsill = drainage_params(idrn, 2)                        ! sill elevation
+                  mng   = drainage_params(idrn, 3)                        ! Manning's n
+                  tclose = drainage_params(idrn, 4)                       ! time wrt tref for closing gate
+                  topen  = drainage_params(idrn, 5)                       ! time wrt tref for opening gate
+                  tcls  = drainage_params(idrn, 6)                        ! closing time (seconds)
                   !
-                  B_old = breach_width(idrn)
-				  if (dike_core == 1.0) then
-				    !
-					! dike core made of sand
-					!
-					f1 = 1.3
-					f2 = 0.04
-					uc = 0.2
-				  elseif (dike_core == 2.0) then
-				    !
-					! dike core made of clay
-					!
-					f1 = 1.3
-					f2 = 0.04
-					uc = 0.5   
-                  elseif (dike_core == 3.0) then
-				    !
-					! Dune
-					!
-					f1 = 0.5
-					f2 = 0.04
-					uc = 0.1   
+                  dzds = (zs(nmout) - zs(nmin)) / drainage_distance(idrn) ! water level slope
+                  frac = drainage_fraction_open2(idrn)                     ! fraction open (from previous time step)
+                  hgate = max(max(zs(nmin), zs(nmout)) - zsill, 0.0)      ! water depth
+                  dfrac = dt / tcls                                       ! change in fraction open per time step
+                  !
+                  qq0 = -qtsrc(jin) / (wdt * max(frac, 0.001))            ! discharge (in m2/s) from previous time step, excluding fraction open
+                  breach_width(idrn)=0.0
+                  breach_level_gather(idrn)=0.0
+                  !
+                  ! Get status of gate
+                  !
+                  if (drainage_status2(idrn) == 0) then
+                     !
+                     ! Gate fully closed
+                     !
+                     if (t >= topen .and. t < tclose) then
+                        !
+                        ! Time has passed 'topen', so need to open the gate
+                        !
+                        drainage_status2(idrn) = 3
+                        !
+                        write(logstr,'(a,i0,a,f0.1)')'INFO Gates - Opening structure ',idrn,' at t= ',t
+                        call write_log(logstr, 0)                        
+                        !
+                     endif
+                     !
+                  elseif (drainage_status2(idrn) == 1) then
+                     !
+                     ! Gate fully open
+                     !
+                     if (t >= tclose) then
+                        !
+                        ! Time has passed 'tclose', so need to close the gate
+                        !
+                        drainage_status2(idrn) = 2
+                        !
+                        write(logstr,'(a,i0,a,f0.1)')'INFO Gates - Closing structure ',idrn,' at t= ',t
+                        call write_log(logstr, 0)                        
+                        !                        
+                     endif
+                     !
+                  endif                        
+                  !
+                  ! Update fraction open
+                  !
+                  if (drainage_status2(idrn) == 2) then
+                     !
+                     ! Gate is closing
+                     !
+                     frac = frac - dfrac
+                     !
+                     if (frac < 0.0) then
+                        !
+                        ! Gate is now fully closed
+                        !
+                        frac = 0.0
+                        drainage_status2(idrn) = 0
+                        !
+                     endif
+                     !
+                  elseif (drainage_status2(idrn) == 3) then
+                     !
+                     ! Gate is opening
+                     !
+                     frac = frac + dfrac
+                     !
+                     if (frac > 1.0) then
+                        !
+                        ! Gate is now fully open
+                        !
+                        frac = 1.0
+                        drainage_status2(idrn) = 1
+                        !
+                     endif
+                     !
                   endif
+                  !
+                  drainage_fraction_open2(idrn) = frac
                   
+                  !! Submerged-orifice relation works beter for Katse Heule because the culvert is submerged all the time. so the discharge only depends on the water level difference and not the sill level.
+                  h_diff = zs(nmin) - zs(nmout)
+                  !mu_A = 19.6 Katse and 72,9 Brouwer
+                  qq = sign(1.0, h_diff) * mu_A * frac * sqrt(2.0 * 9.81 * abs(h_diff))   ! m3/s
                   !
-                  ! Updating dike dimensions (crest height and breach width)
+                  ! Use Bates et al. (2010) formulation to include inertia effects
                   !
-                  if (t >= tbreach) then ! if time is after the provided start of the breaching, update the breach geometry
-                      if (t < t_phase1) then ! phase 1 only linear lowering of the crest with provided time it takes to do so, no widening yet
-                        !
-                        ! Start of phase 1: lowering of the crest
-                        !
-						breach_width(idrn) = B0 ! no widening of the breach yet
-                        Z = z_crest - (z_crest - z_min)*(t-tbreach)/t_0 ! lowering of the crest lineair with time provided by t_0
-                        breach_level_gather(idrn) = Z
-                      elseif (t >= t_phase1) then ! phase 2, widening of the breach, crest is at minimum. No time restrictions
-                        !
-						! Start of phase 2: widening, Once phase 2 begins, crest is at minimum
-						!
-                        Z = z_min
-                        breach_level_gather(idrn) = Z
-
-                        ! Choose downstream level per your earlier logic (breach level or polder water level, depending which one is the highest!! 
-                        if (zs(nmout) > z_min) then
-                            H = zs(nmin) - zs(nmout)
-                        else
-                            H = zs(nmin) - z_min
-                        endif
-
-                        ! Prevent negative head (no widening if no driving head or if polder water level is higher than outisde water level) 
-                        H = MAX(H, 0.0)
-                        
-
-                        ! Convert time since phase2 start to hours if your formulation expects hours
-                        ! Your earlier (15) used /3600, so keep consistency here:
-                        tau_hr = (t - t_phase1) / 3600.0
-                        dt_hr  = dt / 3600.0
-
-                        ! Denominator term: 1 + (f2*g/uc) * (t_i - t0)
-                        denom = 1.0 + (f2 * g / uc) * tau_hr
-                        denom = MAX(denom, 1.0e-12)   ! safety
-
-                        ! dB/dt at time t_i  [units: m/hour if dt_hr used]
-                        dBdt = (f1 * f2 / LOG(10.0)) * ( (g * H)**1.5 ) / (uc*uc) * (1.0 / denom)
-
-                        ! No negative widening rate
-                        dBdt = MAX(dBdt, 0.0)
-
-                        ! update width
-                        breach_width(idrn) = B_old + dBdt * dt_hr
-                    endif
-                    
-                  else
-                      ! Before breaching time, no changes
-                      breach_level_gather(idrn) = z_crest
-                      breach_width(idrn) = 0.0
-                      
-                  endif
-                  
+                  !qq = (qq0 - g * hgate * dzds * dt) / (1.0 + g * mng**2 * dt * abs(qq0) / hgate**(7.0 / 3.0))
                   !
-                  ! Now that the breaching geometry is updated, compute discharge through the breach
+                  ! Multiply with width and fraction open to get discharge in m3/s
                   !
-                  if (t >= tbreach) then
-                      
-                        dh = zs(nmin) - zs(nmout)   ! signed, negative = return flow
-                        h_up = max(zs(nmin), zs(nmout))   ! upstream level
-                        h_down = min(zs(nmin), zs(nmout)) ! downstream level
-
-                        ! h_breach based on upstream head (always positive), no flow if h_up < breach_level
-                        h_breach = max(h_up - breach_level_gather(idrn), 0.0)
-                        h_breach_sub = max(h_down - breach_level_gather(idrn), 0.0)
-
-                        ! submergence ratio determines free vs submerged
-                        h_diff = max(h_up - h_down, 0.0)  ! always >= 0
-                        
-                        threshold = (2.0/3.0) * h_up
-                        epsilon = 1.0e-1  !
-                        smooth_sign = dh / (abs(dh) + epsilon)
-
-                        if (h_breach == 0.0) then
-                            qq = 0.0
-                        else if (h_down <= breach_level_gather(idrn) .or. h_down < threshold - epsilon) then
-                            ! Free flow - either downstream below crest, or below submergence threshold
-                            qq = 1.71 * breach_width(idrn)  * h_breach**1.5
-                        else if (h_down > threshold + epsilon) then
-                            ! Submerged flow
-                            qq = m_afvoercoeff * breach_width(idrn)  * h_breach_sub * sqrt(2.0 * 9.81 * h_diff)
-                        else
-                            ! Transition zone
-                            alpha = (h_down - (threshold - epsilon)) / (2.0 * epsilon)
-                            qq_free = 1.71 * breach_width(idrn)  * h_breach**1.5
-                            qq_sub  = m_afvoercoeff * breach_width(idrn)  * h_breach_sub * sqrt(2.0 * 9.81 * h_diff)
-                            qq = (1.0 - alpha) * qq_free + alpha * qq_sub
-                        end if
-
-                        qq = qq * smooth_sign 
-                        
-                        
-                      
-                  else
-                      !
-                      ! No discharge through dike if t<tbreach 
-			          !
-                      qq = 0.0 
-                  endif
+                  !qq = qq * wdt * frac
 
                    ! ---- write discharge to log ----
 
                case(7)
                   !
-                  ! Dike breaching based on Verheij (2003) 
-                  ! With Bates discharge formulation for submerge flow, and normal free flow formulation
-                  ! Flow through breach has no time limitation, breach widening if outside water level is higher than inside or vise versa
-                  ! Return flow is included
-                  ! CAREFUL, with Bates the dike width is now assumed to be 10 m, instead of using drainage_distance(idrn)
-                  !   
-                  z_crest  = drainage_params(idrn, 1)              ! initial crest level
-                  tbreach   = drainage_params(idrn, 2)             ! time of breaching
-                  z_min  = drainage_params(idrn, 3)                ! lowest elevation of breach
-                  B0   = drainage_params(idrn, 4)                  ! initial breach width  
-                  t_0  = drainage_params(idrn, 5)                  ! time to reach lowest breach elevation
-                  dike_core = drainage_params(idrn, 6)             ! material of dike core (1 = sand and 2 = clay)
-                  
-                  mng = 0.03 ! Manning for the Bates formula, could be adjusted based on dike material or as input 
+                  ! Controlled gate based on submerged flow formula. Gate opens when water level at intake point is between zmin and zmax.
                   !
-				  t_phase1 = tbreach + t_0
-				  
+                  mu_A   = drainage_params(idrn, 1)                        ! width
+                  zsill = drainage_params(idrn, 2)                        ! sill elevation
+                  mng   = drainage_params(idrn, 3)                        ! Manning's n
+                  zmin  = drainage_params(idrn, 4)                        ! min water level for open
+                  zmax  = drainage_params(idrn, 5)                        ! max water level for open
+                  tcls  = drainage_params(idrn, 6)                        ! closing time (seconds)
                   !
-                  B_old = breach_width(idrn)
-                  qq0 = -qtsrc(jin) / (breach_width(idrn))            ! discharge (in m2/s) from previous time step
-
-                                    
-				  if (dike_core == 1.0) then
-				    !
-					! dike core made of sand
-					!
-					f1 = 1.3
-					f2 = 0.04
-					uc = 0.2
-				  elseif (dike_core == 2.0) then
-				    !
-					! dike core made of clay
-					!
-					f1 = 1.3
-					f2 = 0.04
-					uc = 0.5        
+                  dzds = (zs(nmout) - zs(nmin)) / drainage_distance(idrn) ! water level slope
+                  frac = drainage_fraction_open(idrn)                     ! fraction open (from previous time step)
+                  hgate = max(max(zs(nmin), zs(nmout)) - zsill, 0.0)      ! water depth
+                  dfrac = dt / tcls                                       ! change in fraction open per time step
+                  !
+                  qq0 = -qtsrc(jin) / (wdt * max(frac, 0.001))            ! discharge (in m2/s) from previous time step, excluding fraction open
+                  breach_width(idrn)=0.0
+                  breach_level_gather(idrn)=0.0
+                  !
+                  ! Get status of gate
+                  !
+                  if (drainage_status(idrn) == 0) then
+                     !
+                     ! Gate fully closed
+                     !
+                     if (zs(nmin) > zmin .and. zs(nmin) < zmax) then
+                        !
+                        ! Water level is in allowable range, so need to open the gate
+                        !
+                        drainage_status(idrn) = 3
+                        !
+                        write(logstr,'(a,i0,a,f0.1)')'INFO Gates - Opening structure ',idrn,' at t= ',t
+                        call write_log(logstr, 0)                        
+                        !
+                     endif
+                     !
+                  elseif (drainage_status(idrn) == 1) then
+                     !
+                     ! Gate fully open
+                     !
+                     if (zs(nmin) <= zmin .or. zs(nmin) >= zmax) then
+                        !
+                        ! Water level is NOT in allowable range, so need to close the gate
+                        !
+                        drainage_status(idrn) = 2
+                        !
+                        write(logstr,'(a,i0,a,f0.1)')'INFO Gates - Closing structure ',idrn,' at t= ',t
+                        call write_log(logstr, 0)                        
+                        !                        
+                     endif
+                     !
+                  endif                        
+                  !
+                  ! Update fraction open
+                  !
+                  if (drainage_status(idrn) == 2) then
+                     !
+                     ! Gate is closing
+                     !
+                     frac = frac - dfrac
+                     !
+                     if (frac < 0.0) then
+                        !
+                        ! Gate is now fully closed
+                        !
+                        frac = 0.0
+                        drainage_status(idrn) = 0
+                        !
+                     endif
+                     !
+                  elseif (drainage_status(idrn) == 3) then
+                     !
+                     ! Gate is opening
+                     !
+                     frac = frac + dfrac
+                     !
+                     if (frac > 1.0) then
+                        !
+                        ! Gate is now fully open
+                        !
+                        frac = 1.0
+                        drainage_status(idrn) = 1
+                        !
+                     endif
+                     !
                   endif
+                  !
+                  drainage_fraction_open(idrn) = frac
                   
-                  !
-                  ! Updating dike dimensions (crest height and breach width)
-                  !
-                  if (t >= tbreach) then
-                    if (t < t_phase1) then
-                        !
-                        ! Start of phase 1: lowering of the crest
-                        !
-						breach_width(idrn) = B0 ! no widening of the breach yet
-						Z = z_crest - (z_crest - z_min)*(t-tbreach)/t_0 ! lowering of the crest lineair with time
-                        breach_level_gather(idrn) = Z
-                    elseif (t >= t_phase1) then
-                        ! 
-                        ! Start of phase 2: widening, Once phase 2 begins, crest is at minimum
-						!
-                        Z = z_min
-                        breach_level_gather(idrn) = Z
-
-                        ! Choose downstream level per your earlier logic ** THIS MEANS BREACH WIDENS IF OUTSIDE OR INSIDE WATER LEVEL IS HIGHER THAN THE OTHER **
-                        if (zs(nmout) > z_min) then
-                            H = zs(nmin) - zs(nmout)
-                        else
-                            H = zs(nmin) - z_min
-                        endif
-
-                        ! Prevent negative head (no widening if no driving head)
-                        H = MAX(H, 0.0)
-                        
-
-                        ! Convert time since phase2 start to hours if your formulation expects hours
-                        ! Your earlier (15) used /3600, so keep consistency here:
-                        tau_hr = (t - t_phase1) / 3600.0
-                        dt_hr  = dt / 3600.0
-
-                        ! Denominator term: 1 + (f2*g/uc) * (t_i - t0)
-                        denom = 1.0 + (f2 * g / uc) * tau_hr
-                        denom = MAX(denom, 1.0e-12)   ! safety
-
-                        ! dB/dt at time t_i  [units: m/hour if dt_hr used]
-                        dBdt = (f1 * f2 / LOG(10.0)) * ( (g * H)**1.5 ) / (uc*uc) * (1.0 / denom)
-
-                        ! No negative widening rate
-                        dBdt = MAX(dBdt, 0.0)
-
-                        ! update width
-                        breach_width(idrn) = B_old + dBdt * dt_hr
-
-                    endif
-                    
-                    !
-                    ! Now that the breaching geometry is updated, compute discharge through the breach
-                    !
-                    if (breach_level_gather(idrn) > MAX(zs(nmin), zs(nmout))) then
-                        !
-                        ! Dike crest higher than out- and inside water level, so no flow
-                        !
-                        qq = 0.0
-                    elseif (min(zs(nmin), zs(nmout)) > 2.0/3.0*max(zs(nmin), zs(nmout))) then
-                        !
-                        ! Fully submerged flow
-                        !
-                        dike_width = 10 ! ** TO DO: check this assumption, now assuming all dikes have a dike width of  10 m instead of using drainage_distance(idrn) **
-                        dzds = (zs(nmout) - zs(nmin)) / dike_width ! water level slope
-                        h_breach = max(max(zs(nmin), zs(nmout)) - breach_level_gather(idrn), 0.0)   ! water depth
-                        !
-                        ! Use Bates et al. (2010) formulation to include inertia effects
-                        !
-                        qq = (qq0 - g * h_breach * dzds * dt) / (1.0 + g * mng**2 * dt * abs(qq0) / h_breach**(7.0 / 3.0)) ! Return flow is included here
-                        !
-                        ! Multiply with width and fraction open to get discharge in m3/s
-                        !
-                        qq = qq * breach_width(idrn)
-
-                    else
-                        !
-                        ! Free flow
-                        !
-                        h_breach = max(max(zs(nmin),zs(nmout))- breach_level_gather(idrn), 0.0)
-                        qq = 1.71 * breach_width(idrn)* (h_breach)**1.5
-                        if (zs(nmout)>zs(nmin)) then ! Return flow
-                            qq = -qq
-                        end if
-                    endif
-                    
-                  else
-                    !
-                    ! Before breaching time, no changes
-                    !
-                    breach_level_gather(idrn) = z_crest
-                    breach_width(idrn) = 0.0
-                    qq = 0.0
-                  endif
-                   ! ---- write discharge to log ----
+                  !! Submerged-orifice relation works beter for Katse Heule because the culvert is submerged all the time. so the discharge only depends on the water level difference and not the sill level.
+                  h_diff = zs(nmin) - zs(nmout)
+                  !mu_A = 19.6 Katse and 72,9 Brouwer
+                  qq = sign(1.0, h_diff) * mu_A * frac * sqrt(2.0 * 9.81 * abs(h_diff))   ! m3/s
                   
                case(8)
                   !
@@ -1886,7 +1890,7 @@ contains
                   !   
                   
                   z_crest  = drainage_params(idrn, 1)              ! initial crest level
-                  h_crit   = drainage_params(idrn, 2)             ! critical water level after which breaching occurs
+                  uc_cumbelas   = drainage_params(idrn, 2)             ! critical water level after which breaching occurs
                   z_min  = drainage_params(idrn, 3)                ! lowest elevation of breach
                   B0   = drainage_params(idrn, 4)                  ! initial breach width  
                   t_0  = drainage_params(idrn, 5)                  ! time to reach lowest breach elevation
@@ -1913,7 +1917,7 @@ contains
 					uc = 0.5        
                   endif
                   
-                  uc_cumbelas = 2 ! critical stroomsnelheid
+                  !uc_cumbelas = 3.5 ! critical stroomsnelheid
                   !!!! STARTING CRITERIA FOR BREACHING, IF OUTSIDE WATER LEVEL IS HIGHER THAN CRITICAL WATER LEVEL, THEN BREACHING STARTS
                   
                   if (breach_started(idrn) == 0) then
@@ -1962,11 +1966,11 @@ contains
                                         N_ow  = dtwave / tm01 * Pov
                                         D_step = N_ow * (u**2 - uc_cumbelas**2)
                                         breach_initial_duration(idrn) = breach_initial_duration(idrn) + D_step
-                                        write(logstr,'(a,f12.4,a,f12.4,a,i4,a,f12.4)') &
-                                        'Damage because of overtopping AT t: ', t, &
-                                        ' - D: ', breach_initial_duration(idrn), &
-                                        ' - Breach ID: ', idrn, ' - N_ow check: ', N_ow
-                                        call write_log(logstr, 1)
+                                        !write(logstr,'(a,f12.4,a,f12.4,a,i4,a,f12.4)') &
+                                        !'Damage because of overtopping AT t: ', t, &
+                                        !' - D: ', breach_initial_duration(idrn), &
+                                        !' - Breach ID: ', idrn, ' - N_ow check: ', N_ow
+                                        !call write_log(logstr, 1)
                                     end if
                                 end if
 
@@ -1981,10 +1985,9 @@ contains
                             !    D_step = dt * (u**2 - uc_cumbelas**2)
                             !    breach_initial_duration(idrn) = breach_initial_duration(idrn) + D_step
                             !end if
-                            write(logstr,'(a,f12.4,a,f12.4,a,i4,a,f12.4)') &
+                            write(logstr,'(a,f12.4,a,f12.4,a,f12.4,a,i4,a,f12.4)') &
                                     'BREACH STARTING because of overflow AT t: ', t, &
-                                    ' - D: ', breach_initial_duration(idrn), &
-                                    ' - Breach ID: ', idrn, ' - Rc: ', Rc
+                                ' -  z_crest: ', z_crest, ' - zs(nmin): ', zs(nmin), ' - Breach ID: ', idrn, ' - Rc: ', Rc
                             call write_log(logstr, 1)
                             breach_started(idrn) = t
                         end if
@@ -2015,8 +2018,7 @@ contains
                   !
 
                   if (breach_started(idrn)> 0.0) then ! if time is after the provided start of the breaching, update the breach geometry
-                      !write(logstr,'(a,f12.4,a,f12.4,a,f12.4)') ' -- breaching -- t: ', t, ' - t_phase1: ', t_phase1, ' - tbreach: ', tbreach
-                      !call write_log(logstr, 1)
+                      
                       t_phase1 = breach_started(idrn) + t_0
                       if (t < t_phase1) then ! phase 1 only linear lowering of the crest with provided time it takes to do so, no widening yet
                         !
@@ -2066,7 +2068,8 @@ contains
                         !write(logstr,'(a,f12.4,a,f12.4,a,f12.4)') ' -- PHASE 2 -- breach_width(idrn): ', breach_width(idrn), ' - breach_level_gather(idrn): ', breach_level_gather(idrn), ' - t: ', t
                         !call write_log(logstr, 1) 
                     endif
-                    
+                    !write(logstr,'(a,i8,a,f12.4,a,f12.4,a,f12.4)') ' -- breaching ', idrn,' -- t: ', t, ' - breach_width(idrn) : ', breach_width(idrn) , ' - breach_width(idrn) : ', breach_width(idrn) 
+                    !call write_log(logstr, 1)
                   else
                       ! Before breaching time, no changes
                       breach_level_gather(idrn) = z_crest
@@ -2078,9 +2081,10 @@ contains
                   !
                   
                   if (breach_started(idrn)> 0.0) then
-                        dh = zs(nmin) - zs_polder   ! signed, negative = return flow
-                        h_up = max(zs(nmin), zs_polder)   ! upstream level
-                        h_down = min(zs(nmin), zs_polder) ! downstream level
+                      
+                        dh = zs(nmin) - zs(nmout)   ! signed, negative = return flow
+                        h_up = max(zs(nmin), zs(nmout))   ! upstream level
+                        h_down = min(zs(nmin), zs(nmout)) ! downstream level
                         !end if
                                                
                         ! h_breach based on upstream head (always positive), no flow if h_up < breach_level
@@ -2115,7 +2119,8 @@ contains
                         end if
                             
                         qq = qq * smooth_sign 
-                        
+                        !write(logstr,'(a,i8,a,f12.4,a,f12.4,a,f12.4)') ' -- breaching ', idrn,' -- t: ', t, ' - qq: ', qq, ' - dh: ', dh
+                        !call write_log(logstr, 1)
                     else
                         !
                         ! No discharge through dike if t<tbreach 
@@ -2129,8 +2134,15 @@ contains
             ! Add some relaxation
             ! structure_relax in seconds => gives ratio between new and old discharge (default 10s)
             !   
+            !if (idrn == 4) then
+            !    write(logstr,'(a,f12.4)') 'Discharge before relaxation ', qq
+            !    call write_log(logstr, 1)
+            !end if
             qq = 1.0 / (structure_relax/dt) * qq + (1.0 - (1.0 / (structure_relax/dt))) * -qtsrc(jin)
-            
+            !if (idrn == 4) then
+            !    write(logstr,'(a,f12.4)') 'Discharge after relaxation ', qq
+            !    call write_log(logstr, 1)
+            !end if
             !write(logstr,'(a,f12.1,a,f12.1)')' -- relax qq: ', qq,' with structure_relax: ',structure_relax
             !call write_log(logstr, 0)   
             !   
@@ -2145,6 +2157,11 @@ contains
                else
                   qq = max(qq, -max(z_volume(nmout), 0.0) / dt)
                endif
+               
+               !if (idrn == 4) then
+               !     write(logstr,'(a,f12.4)') 'Discharge after subgrid ', qq
+               !     call write_log(logstr, 1)
+               ! end if
                !write(logstr,'(a,f12.1,a,g12.4)')'limit discharge based on available volume in cel qq: ', qq,' dt: ',dt
                !call write_log(logstr, 0)  
                !write(logstr,'(a,f12.1,a,f12.4)')'volume available in:: in: ', z_volume(nmin),' out: ',z_volume(nmout)

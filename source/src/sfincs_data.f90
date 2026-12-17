@@ -764,7 +764,11 @@ module sfincs_data
       real*4, dimension(:,:),   allocatable :: drainage_params
       real*4, dimension(:),     allocatable :: drainage_distance
       integer*1, dimension(:),  allocatable :: drainage_status
+      integer*1, dimension(:),  allocatable :: drainage_status2
+
       real*4, dimension(:),     allocatable :: drainage_fraction_open
+      real*4, dimension(:),     allocatable :: drainage_fraction_open2
+
       real*4, dimension(:),     allocatable :: xsrc
       real*4, dimension(:),     allocatable :: ysrc
       
@@ -775,6 +779,7 @@ module sfincs_data
       !! Needed to remember breach level and breach width at previous time step + to write them as output
       real*4, dimension(:),     allocatable :: breach_level_gather
       real*4, dimension(:),     allocatable :: breach_width ! used for breach_width_total in Visser
+      real*4, dimension(:),     allocatable :: breach_width_old
       
       !! Needed for Visser breaching model
       real*4, dimension(:),     allocatable :: Initial_Visser
@@ -799,6 +804,9 @@ module sfincs_data
       integer*1, dimension(:),     allocatable :: structure_type
       real*4,    dimension(:,:),   allocatable :: structure_parameters
       real*4,    dimension(:),     allocatable :: structure_length
+      real*4,    dimension(:),     allocatable :: structure_length_original
+      real*4,    dimension(:),     allocatable :: drn_n_structures
+      real*4,    dimension(:,:),     allocatable :: drn_structure_indices
       !
       integer                                  :: nrthindams
       integer,   dimension(:),     allocatable :: thindam_uv_index

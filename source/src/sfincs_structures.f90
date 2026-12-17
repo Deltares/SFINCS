@@ -320,6 +320,7 @@
    allocate(structure_uv_index(nstruc))
    allocate(structure_type(nstruc))
    allocate(structure_length(nstruc))
+   allocate(structure_length_original(nstruc))
    allocate(structure_parameters(npars, nstruc))
    !
    nstruc = 0
@@ -374,6 +375,7 @@
          endif
          !         
          structure_length(nstruc)   = lngth(ip)/dxs ! Turn into structure length relative to grid spacing
+         structure_length_original(nstruc) = lngth(ip)
          !
          do ipar = 1, npars
             structure_parameters(ipar, nstruc) = strucpars(ipar, ip)
@@ -637,16 +639,81 @@
    !  
    logical :: nm_has_waves
    logical :: nmu_has_waves, upstream_is_nm
+   
+   integer :: idrn, k, istruc_loop
+   real    :: remaining_width, current_length,current_length_normalised,breach_growth
+   
    call system_clock(count0, count_rate, count_max)
    
    
-   
+   !! Adjusting length if there is a breach
+      !
+    ! Update structure lengths based on breach width per drainage point
+        !
+
+        
+
+    do idrn = 1, ndrn
+        breach_growth = breach_width(idrn) - breach_width_old(idrn)
+        if (breach_growth <= 0.001) cycle  ! no breach, nothing to update
+
+        remaining_width = breach_growth
+        !write(logstr,'(a,i0,a,f10.6,a,f10.6)') &
+        !        'Drainage point ', idrn, &
+        !    ' — breach_growth:', breach_growth, ' - breach width total:', breach_width(idrn)
+       ! call write_log(logstr, 1)
+
+        do k = 1, drn_n_structures(idrn)
+
+            istruc_loop = drn_structure_indices(k, idrn)
+
+            if (remaining_width <= 0.001) cycle  ! no more width to distribute
+
+            current_length = structure_length_original(istruc_loop)
+            current_length_normalised = structure_length(istruc_loop) 
+
+            if (current_length <= 0.001) cycle  ! this structure already fully removed
+
+            if (remaining_width >= current_length) then
+                ! This structure is fully consumed by the breach
+                remaining_width          = remaining_width - current_length
+                structure_length_original(istruc_loop) = 0.0
+                structure_length(istruc_loop) = 0.0
+            else
+                ! This structure is only partially consumed
+                structure_length_original(istruc_loop) = current_length - remaining_width
+                structure_length(istruc_loop) = current_length_normalised*structure_length_original(istruc_loop)/current_length
+                remaining_width          = 0.0
+            end if
+                
+           ! write(logstr,'(a,i4,a,f10.6,a,f10.6,a,f10.6)') &
+            !    'Structure: ', istruc_loop, ' - current_length: ', current_length, &
+            !    ' — structure_length(istruc_loop): ', structure_length_original(istruc_loop), ' - remaining_width: ',remaining_width
+           ! call write_log(logstr, 1)
+
+        enddo
+
+        ! Warn if breach width exceeds total available structure length
+        if (remaining_width > 0.001) then
+            write(logstr,'(a,i0,a,f10.2,a,f10.2,a)') &
+                'WARNING: drainage point ', idrn, &
+                ' — breach width (', breach_width(idrn), 'm) exceeds total available structure length. Remaining unassigned width: ', &
+                remaining_width, 'm'
+            call write_log(logstr, 1)
+        endif
+
+    enddo
    
    
    !
    !$acc parallel, present(zs, q, uv, structure_uv_index, uv_index_z_nm, uv_index_z_nmu, structure_parameters, structure_type, structure_length)
    !$acc loop independent gang vector
    do istruc = 1, nrstructures
+       if (structure_length(istruc) == 0.0) then
+           !write(logstr,'(a,i4,a)') 'istruc: ', istruc, ' - no more length'
+           !     call write_log(logstr, 1)  
+            cycle
+       end if
       !
       ip     = structure_uv_index(istruc)
       !
@@ -660,9 +727,14 @@
       zsnm  = zs(nm)
       zsnmu = zs(nmu)      
       
+      
+      
+      
       select case(structure_type(istruc))
       case(1)
-            if (zsnm<structure_parameters(1, istruc) .and. zsnmu<structure_parameters(1, istruc)) then         
+            
+            if (zsnm<structure_parameters(1, istruc) .and. zsnmu<structure_parameters(1, istruc)) then    
+                
                     !
                  cycle ! No flow over structure
                     !
@@ -703,12 +775,7 @@
             endif 
             !
       case(2)
-          
-            if (zsnm<structure_parameters(1, istruc) .and. zsnmu<structure_parameters(1, istruc)) then         
-                    !
-                 cycle ! No flow over structure
-                    !
-            endif   
+
             !
             ! Broad-crested weir
             !
@@ -719,30 +786,21 @@
             !
             !            
             
-            if (zsnm /= zsnm) then         ! zsnm is NaN → use nmu as upstream
-                write(logstr,'(a,f12.4,a,f12.4,a,l)') 'zsnm is nan: ', zsnm, ' - zsnmu ', zsnmu , ' - zsnm /= zsnm', zsnm /= zsnm 
-                       call write_log(logstr, 1)  
-                idir = -1
-                h1 = zsnmu - dike_crest
-                h2 = zsnm  - dike_crest  ! NaN, but downstream so less critical
-            elseif (zsnmu /= zsnmu) then   ! zsnmu is NaN → use nm as upstream
+
+            if (zsnm > zsnmu) then
                 idir = 1
                 h1 = zsnm  - dike_crest
-                h2 = zsnmu - dike_crest  ! NaN, but downstream so less critical
+                h2 = zsnmu - dike_crest
             else
-                if (zsnm > zsnmu) then
-                    idir = 1
-                    h1 = zsnm  - dike_crest
-                    h2 = zsnmu - dike_crest
-                else
-                    idir = -1
-                    h1 = zsnmu - dike_crest
-                    h2 = zsnm  - dike_crest
-                end if
+                idir = -1
+                h1 = zsnmu - dike_crest
+                h2 = zsnm  - dike_crest
             end if
             
             !
             if (h1>0.0) then     
+                
+                
                 h_crest     = MAX(h1, 0.0)
                 h_crest_sub = MAX(h2, 0.0)
                 h_diff      = MAX(h1 - h2,    0.0)
@@ -764,7 +822,7 @@
                     qq_sub      = m_afvoercoeff * h_crest_sub * SQRT(2.0 * 9.81 * h_diff)
                     qstruc          = (1.0 - ABS(alpha_blend)) * qq_free + ABS(alpha_blend) * qq_sub
                 end if
-            else if (hm0(nmu)> 0.0 .OR. hm0(nm) > 0.0) then
+            elseif  (hm0(nmu)> 0.0 .OR. hm0(nm) > 0.0) then
              
                 if (idir == -1) then         ! zsnm is NaN → use nmu as upstream
                     zs_up   = zsnmu
@@ -834,32 +892,11 @@
                                 EXP(-(1.5 * Rc / (hm01 * gamma_f * gamma_beta * gamma_star))**1.3)
                        qstruc = MIN(q_overtopping, q_max)
                 end if
-
-                
-                    !if (ABS(qstruc)<1.0) then 
-                    !    cycle
-                    !end if
-                
-                    !if (abs(qstruc) > 0.01) then
-                    !    write(logstr,'(a,f12.4,a,f12.4,a,f12.4,a,f12.4)') &
-                    !        'WARNING: large qstruc=', qstruc, &
-                    !        ' h_crest=', h_crest, &
-                    !        ' zs(nm)=', zs(nm), &
-                    !        ' zs(nmu)=', zs(nmu)
-                    !    call write_log(logstr, 1)
-                    !    cycle
-                    !endif                                       
-                if (ABS(qstruc)>1.0) then 
-                       write(logstr,'(a,f12.4,a,f12.4,a,f12.4)') 'Overtopping q: ', qstruc, ' - up ', zs_up , ' - down', zs_down 
-                       call write_log(logstr, 1)  
-                end if
-                   
-                
-                    !write(logstr,'(a,i8,a,f12.4,a,f12.4)') 'nm: ', nm, ' - z_xz(nm) ', z_xz(nm), ' - z_yz(nm)', z_yz(nm)
-                    !call write_log(logstr, 1) 
-                    !write(logstr,'(a,i8,a,f12.4,a,f12.4)') 'nmu: ', nmu, ' - z_xz(nmu) ', z_xz(nmu), ' - z_yz(nmu)', z_yz(nmu)
-                    !call write_log(logstr, 1) 
+            
+            else
+                cycle
             end if
+
                 
          case(3)
       end select
