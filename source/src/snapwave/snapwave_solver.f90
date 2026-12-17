@@ -245,7 +245,7 @@ contains
                                          DoverE, relax_factor_DoverE, relax_factor_DoverA, &             
                                          c_dispT, WsorE, WsorA, SwE, SwA, Tpini, &
                                          igwaves, kwav_ig, cg_ig,H_ig,ctheta_ig,Hmx_ig, ee_ig,fw_ig, &
-                                         beta, srcig, alphaig, Dw_ig, Df_ig, qb, gam, &
+                                         beta, srcig, alphaig, Dw_ig, Df_ig, gam, &
                                          vegetation, no_secveg, veg_ah, veg_bstems, veg_Nstems, veg_Cd, Dveg, &
                                          zb, nwav, ig_opt, alpha_ig, gamma_ig, gammax_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig)
       !
@@ -272,7 +272,7 @@ contains
                                          DoverE, relax_factor_DoverE, relax_factor_DoverA, &   
                                          c_dispT, WsorE, WsorA, SwE, SwA, Tpini, &
                                          igwaves,kwav_ig, cg_ig,H_ig,ctheta_ig,Hmx_ig, ee_ig,fw_ig, &
-                                         betamean, srcig, alphaig, Dw_ig, Df_ig, qb, gam, &
+                                         betamean, srcig, alphaig, Dw_ig, Df_ig, gam, &
                                          vegetation, no_secveg, veg_ah, veg_bstems, veg_Nstems, veg_Cd, Dveg, &
                                          zb, nwav, ig_opt, alfa_ig, gamma_ig, gammax_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig)
    !
@@ -374,7 +374,6 @@ contains
    !   betamean            : mean local bed slope parameter
    !   srcig               : directionally averaged infragravity source term
    !   alphaig             : mean infragravity shoaling parameter
-   !   qb                  : fraction of breaking incident waves (max over directions) [-]
    !   gam                 : incident wave height over water depth ratio (max over
    !                         directions) [-]
    !   Dw_ig              : infragravity breaking dissipation [W/m2]
@@ -421,7 +420,6 @@ contains
    real*4, dimension(no_nodes), intent(out)         :: betamean               ! Mean local bed slope parameter  
    real*4, dimension(no_nodes), intent(out)         :: srcig                  ! Directionally averaged incident wave sink/infragravity source term 
    real*4, dimension(no_nodes), intent(out)         :: alphaig                ! Mean IG shoaling parameter alpha
-   real*4, dimension(no_nodes), intent(out)         :: qb                     ! Fraction of breaking incident waves according to Baldock's formulation (max over directions)
    real*4, dimension(no_nodes), intent(out)         :: gam                    ! Local incident wave height over water depth ratio (max over directions)
    real*4, intent(in)                               :: dt                     ! time step (s)
    real*4, intent(in)                               :: rho                    ! water density
@@ -500,7 +498,6 @@ contains
    real*4, dimension(:,:), allocatable        :: srcig_local            ! Energy source/sink term because of IG wave energy transfer from incident waves
    real*4, dimension(:,:), allocatable        :: beta_local             ! Local bed slope based on bed level per direction      
    real*4, dimension(:,:), allocatable        :: alphaig_local          ! Local infragravity wave shoaling parameter alpha
-   real*4, dimension(:,:), allocatable        :: qb_local               ! Local fraction of breaking incident waves, per direction
    real*4, dimension(:,:), allocatable        :: gam_local              ! Local incident wave height over water depth ratio, per direction
    real*4, dimension(:,:), allocatable        :: depthprev              ! water depth at upwind intersection point per direction     
    real*4, dimension(:), allocatable          :: dee                    ! difference with energy previous iteration
@@ -589,7 +586,6 @@ contains
       allocate(depthprev(ntheta,no_nodes)); depthprev=0.0
       allocate(beta_local(ntheta,no_nodes)); beta_local=0.0
       allocate(alphaig_local(ntheta,no_nodes)); alphaig_local=0.0
-      allocate(qb_local(ntheta,no_nodes)); qb_local=0.0
       allocate(gam_local(ntheta,no_nodes)); gam_local=0.0
       allocate(eeold_ig(ntheta,no_nodes)); eeold_ig=0.0
       allocate(diff_ig(no_nodes)); diff_ig=0.0
@@ -866,7 +862,7 @@ contains
             !      
             call determine_infragravity_source_sink_term(inner, no_nodes, ntheta, w, ds, prev, dtheta, cg_ig, nwav, depth, zb, H, &
                                                          ee, ee_ig, ig_opt, alphaigfac, &
-                                                         alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br, Hmx, qb_local, gam_local)
+                                                         alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br, gam_local)
             !
          endif
          !
@@ -1380,9 +1376,8 @@ contains
             !
             srcig(k)   = sum(srcig_local(:, k)) / ntheta ! real mean
             !
-            ! qb and gam as maximum over directions
+            ! gam as maximum over directions
             !
-            qb(k)      = maxval(qb_local(:, k))
             gam(k)     = maxval(gam_local(:, k))
             !
          endif

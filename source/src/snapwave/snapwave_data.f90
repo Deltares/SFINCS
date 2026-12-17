@@ -108,7 +108,6 @@ module snapwave_data
    real*4,  dimension(:),       allocatable    :: beta
    real*4,  dimension(:),       allocatable    :: srcig
    real*4,  dimension(:),       allocatable    :: alphaig
-   real*4,  dimension(:),       allocatable    :: qb                      ! fraction of breaking incident waves (max over directions, upwind based)
    real*4,  dimension(:),       allocatable    :: gam                     ! local incident wave height over water depth ratio (max over directions)
    !
    integer*4,  dimension(:),     allocatable    :: index_snapwave_in_quadtree

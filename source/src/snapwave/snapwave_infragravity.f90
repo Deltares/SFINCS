@@ -867,7 +867,7 @@ module snapwave_infragravity
    !
    !
    subroutine determine_infragravity_source_sink_term(inner, no_nodes, ntheta, w, ds, prev, dtheta, cg_ig, nwav, depth, zb, H, ee, ee_ig, ig_opt, alphaigfac, alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br, &
-                                                      Hmx, qb_local, gam_local)
+                                                      gam_local)
     !
     ! Determining of IG source term as defined in Leijnse et al. 2024
     !
@@ -895,13 +895,11 @@ module snapwave_infragravity
     !   alphaigfac    : factor on the infragravity shoaling source term
     !   gamma         : breaker index gamma [-]
     !   gamma_fac_br  : factor on gamma for the maximum incident wave height
-    !   Hmx           : maximum incident wave height [m]
     !
     ! Input/output:
     !   alphaig_local : local infragravity shoaling parameter, per direction and node
     !   beta_local    : local bed slope, per direction and node
     !   srcig_local   : infragravity source/sink term, per direction and node
-    !   qb_local      : fraction of breaking incident waves (upwind based), per direction and node
     !   gam_local     : incident wave height over water depth ratio, per direction and node
     !
     ! Called from: solve_energy_balance2Dstat (snapwave_solver)
@@ -927,14 +925,12 @@ module snapwave_infragravity
     real*4, intent(in)                               :: dtheta          ! directional resolution  
     real*4, intent(in)                               :: gamma           ! coefficients in Baldock wave breaking dissipation    
     real*4, intent(in)                               :: gamma_fac_br    ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point
-    real*4, dimension(no_nodes), intent(in)          :: Hmx             ! maximum incident wave height
     !
     ! Inout variables
     !
     real*4, dimension(:,:), intent(inout)            :: alphaig_local   ! Local infragravity wave shoaling parameter alpha
     real*4, dimension(:,:), intent(inout)            :: srcig_local     ! Energy source/sink term because of IG wave shoaling
     real*4, dimension(ntheta,no_nodes), intent(inout):: beta_local      ! Local bed slope based on bed level per direction
-    real*4, dimension(ntheta,no_nodes), intent(inout):: qb_local        ! Local fraction of breaking incident waves, per direction
     real*4, dimension(ntheta,no_nodes), intent(inout):: gam_local       ! Local incident wave height over water depth ratio, per direction
     !
     ! Internal variables
@@ -1053,18 +1049,6 @@ module snapwave_infragravity
                     gam = max(0.5 * (Hprev(itheta) / depthprev(itheta,k) + H(k) / depth(k)), 0.0) ! mean gamma over current and upwind point
                     !
                     gam_local(itheta, k) = gam
-                    !
-                    ! Fraction of breaking incident waves according to Baldock's formulation, based on the upwind point (diagnostic output only)
-                    !
-                    if (Hprev(itheta) > 0.0) then
-                        !
-                        qb_local(itheta, k) = min(max(exp(-((w(1, itheta, k) * Hmx(k1) + w(2, itheta, k) * Hmx(k2)) / Hprev(itheta))**2), 0.0), 1.0)
-                        !
-                    else
-                        !
-                        qb_local(itheta, k) = 0.0
-                        !
-                    endif
                     !
                     ! Determine dSxx and IG source/sink term 'srcig'
                     !

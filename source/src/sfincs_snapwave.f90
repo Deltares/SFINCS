@@ -87,7 +87,6 @@ module sfincs_snapwave
    real*4,    dimension(:),   allocatable    :: snapwave_srcig
    real*4,    dimension(:),   allocatable    :: snapwave_alphaig
    real*4,    dimension(:),   allocatable    :: snapwave_cgig
-   real*4,    dimension(:),   allocatable    :: snapwave_qb
    real*4,    dimension(:),   allocatable    :: snapwave_gam
    integer,   dimension(:,:), allocatable    :: snapwave_connected_nodes
    integer*4, dimension(:),   allocatable    :: index_snapwave_in_sfincs
@@ -629,7 +628,6 @@ contains
    snapwave_srcig                 = srcig
    snapwave_alphaig               = alphaig
    snapwave_cgig                  = cg_ig
-   snapwave_qb                    = qb
    snapwave_gam                   = gam
    !
    ! Convert wave force to correct unit [Dw/C] as expected by SFINCS, assumed to be piecewise (seems to work)
@@ -655,7 +653,6 @@ contains
          snapwave_Tp(k)             = 0.0
          snapwave_mean_direction(k) = 0.0
          snapwave_cg(k)             = 0.0
-         snapwave_qb(k)             = 0.0
          snapwave_gam(k)            = 0.0
          !
       endif

@@ -1139,9 +1139,6 @@ contains
          call def_time_point_float('point_cgig', his_file%cgig_varid, 'm/s', 'infragravity wave group velocity', &
               standard_name='infragravity_wave_velocity')
          !
-         call def_time_point_float('point_qb', his_file%qb_varid, '-', 'fraction breaking incident waves', &
-              standard_name='fraction_breaking_waves')
-         !
          call def_time_point_float('point_gam', his_file%gam_varid, '-', 'local wave height water depth ratio', &
               standard_name='local_wave_height_water_depth_ratio')
          !
@@ -1650,7 +1647,6 @@ contains
             call write_point_var(his_file%dfig_varid,    snapwave_Dfig,    nthisout, use_sw_index=.true., mask=snapwave_H_ig)
             call write_point_var(his_file%cg_varid,      snapwave_cg,      nthisout, use_sw_index=.true., mask=snapwave_H)
             call write_point_var(his_file%cgig_varid,    snapwave_cgig,    nthisout, use_sw_index=.true., mask=snapwave_H_ig)
-            call write_point_var(his_file%qb_varid,      snapwave_qb,      nthisout, use_sw_index=.true., mask=snapwave_H)
             call write_point_var(his_file%gam_varid,     snapwave_gam,     nthisout, use_sw_index=.true., mask=snapwave_H)
             call write_point_var(his_file%beta_varid,    snapwave_beta,    nthisout, use_sw_index=.true., mask=snapwave_H)
             call write_point_var(his_file%srcig_varid,   snapwave_srcig,   nthisout, use_sw_index=.true., mask=snapwave_H)

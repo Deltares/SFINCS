@@ -235,7 +235,6 @@ contains
    allocate(beta(no_nodes))
    allocate(srcig(no_nodes))
    allocate(alphaig(no_nodes))
-   allocate(qb(no_nodes))
    allocate(gam(no_nodes))
 !   allocate(uorb(no_nodes))
    allocate(ctheta(ntheta,no_nodes))
@@ -370,7 +369,6 @@ contains
    DoverE = 0.0
    windspreadfac = 0.0
    Hmx_ig = 0.0
-   qb     = 0.0
    gam    = 0.0
    !
    generate_upw = .true.

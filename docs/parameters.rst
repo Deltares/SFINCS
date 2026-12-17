@@ -568,7 +568,7 @@ Parameters for model output
 	  :units:		-
 	  :default:		0		  	  
 	storefw
-	  :description:		Flag to turn on writing away the wave forces from SnapWave on 'dtmapout' interval during simulation (storefw = 1). From SFINCS v2.5.1 onwards, this also writes the his output point_cgig (infragravity wave group velocity), point_qb (fraction of breaking incident waves) and point_gam (incident wave height over water depth ratio); point_qb and point_gam are only computed when snapwave_igwaves = 1
+	  :description:		Flag to turn on writing away the wave forces from SnapWave on 'dtmapout' interval during simulation (storefw = 1). From SFINCS v2.5.1 onwards, this also writes the his output point_cgig (infragravity wave group velocity) and point_gam (incident wave height over water depth ratio); point_gam is only computed when snapwave_igwaves = 1
 	  :units:		-
 	  :default:		0
 	storewavdir
