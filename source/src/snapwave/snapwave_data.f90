@@ -316,6 +316,8 @@ module snapwave_data
    logical                                   :: igfac_spreading     ! reduce IG source term for directional spreading (van Ormondt et al., 2021)
    real*4                                    :: crit
    integer                                   :: nr_sweeps
+   logical                                   :: wave_force_radstress ! wave force from radiation-stress gradients (.true.) or from dissipation (.false., default)
+   character*256                             :: wave_force_str       ! value of keyword snapwave_wave_force ('dissipation' or 'radstress')
    !
    logical                                   :: restart
    logical                                   :: coupled_to_sfincs

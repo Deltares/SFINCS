@@ -8,7 +8,8 @@ module snapwave_input
    !
    !   read_snapwave_input()
    !     Reads all snapwave_* keywords via get_keyword() and derives the
-   !     SnapWave process flags (IG waves, Herbers, wind, vegetation).
+   !     SnapWave process flags (IG waves, Herbers, wind, vegetation, wave
+   !     force formulation).
    !     Called from couple_snapwave (sfincs_snapwave) and
    !     initialize_bathtub_wave_setup (sfincs_bathtub).
    !
@@ -136,6 +137,7 @@ contains
    call get_keyword(500, 'snapwave_ncfile',                 gridfile,             'snapwave_net.nc')
    call get_keyword(500, 'netsnapwavefile',                 netsnapwavefile,      'none')
    call get_keyword(500, 'storesnapwavegrid',               storesnapwavegrid,    .false.)
+   call get_keyword(500, 'snapwave_wave_force',             wave_force_str,       'dissipation')               ! 'dissipation' (default) or 'radstress'
    call get_keyword(500, 'tref',                            trefstr,              '20000101 000000')           ! Read again > needed in sfincs_ncinput.F90
    !
    close(500)
@@ -154,6 +156,26 @@ contains
       call write_log(logstr, 0)
       !
    endif
+   !
+   ! Wave force formulation: dissipation (default) or radiation-stress gradients
+   !
+   select case (trim(adjustl(wave_force_str)))
+      !
+   case ('dissipation')
+      !
+      wave_force_radstress = .false.
+      !
+   case ('radstress')
+      !
+      wave_force_radstress = .true.
+      !
+      call write_log('Info    : SnapWave wave force computed from radiation-stress gradients', 1)
+      !
+   case default
+      !
+      call stop_sfincs('Error ! snapwave_wave_force must be dissipation or radstress, found: '//trim(adjustl(wave_force_str)), 1)
+      !
+   end select
    !
    if (nr_sweeps /= 1 .and. nr_sweeps /= 4) then
       !

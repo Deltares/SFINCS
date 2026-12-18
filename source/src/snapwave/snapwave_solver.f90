@@ -13,6 +13,14 @@
    !     derived output.
    !     Called from: compute_snapwave (sfincs_snapwave)
    !
+   !   compute_radstress_force()
+   !     Wave force from radiation-stress gradients (snapwave_wave_force = radstress).
+   !     Called from: compute_wave_field (snapwave_solver)
+   !
+   !   node_gradient(s, dsdx, dsdy)
+   !     Least-squares gradient of a nodal field over the surrounding points kp.
+   !     Called from: compute_radstress_force (snapwave_solver)
+   !
    !   solve_energy_balance2Dstat(...)
    !     Solve the stationary 2D wave energy (and wave action) balance by sweeping over the
    !     nodes.
@@ -266,13 +274,220 @@ contains
       !
       call timer(t3)
       !
-      Fx = F * cos(thetam)
-      Fy = F * sin(thetam)
+      if (wave_force_radstress) then
+         !
+         ! Wave force from radiation-stress gradients : F = -div(S)/(rho*h).
+         !
+         call compute_radstress_force()
+         !
+      else
+         !
+         ! Default : dissipation (Dingemans) form. F = Dw*k/sig/rho/h was set in
+         ! the solver; here it is projected onto the mean wave direction.
+         !
+         Fx = F * cos(thetam)
+         Fy = F * sin(thetam)
+         !
+      endif
       !
-   end subroutine
-   
-   
-   
+   end subroutine compute_wave_field
+   !
+   !
+   subroutine compute_radstress_force()
+      !
+      ! Wave force from radiation-stress gradients, used when snapwave_wave_force = radstress:
+      ! F = -div(S) / (rho * h). The radiation-stress tensor (Sxx, Syy, Sxy) is built from the
+      ! directional energy ee(theta, k) and nwav(k), with E = sum(ee) * dtheta, so that for
+      ! energy in theta = 0 only, Sxx = (2n - 0.5) * E. Fx and Fy are forces per unit mass,
+      ! like the dissipation-based force they replace.
+      !
+      ! Wet inner nodes (depth > hmin) get the force, Neumann boundary nodes copy it from
+      ! their connected inner node, and all other nodes get zero force. F is the magnitude.
+      !
+      ! Called from: compute_wave_field (snapwave_solver)
+      !
+      use snapwave_data
+      !
+      implicit none
+      !
+      integer                           :: k, kn, itheta
+      real*4                            :: n
+      real*4, dimension(ntheta)         :: costh, sinth
+      real*4, dimension(:), allocatable :: sxx, syy, sxy
+      real*4, dimension(:), allocatable :: dsxxdx, dsxxdy, dsyydx, dsyydy, dsxydx, dsxydy
+      !
+      allocate(sxx(no_nodes), syy(no_nodes), sxy(no_nodes))
+      allocate(dsxxdx(no_nodes), dsxxdy(no_nodes))
+      allocate(dsyydx(no_nodes), dsyydy(no_nodes))
+      allocate(dsxydx(no_nodes), dsxydy(no_nodes))
+      !
+      costh = cos(theta)
+      sinth = sin(theta)
+      !
+      ! Radiation-stress tensor per node
+      !
+      !$omp parallel do schedule(static) private(itheta, n)
+      do k = 1, no_nodes
+         !
+         sxx(k) = 0.0
+         syy(k) = 0.0
+         sxy(k) = 0.0
+         !
+         n = max(0.0, min(1.0, nwav(k)))
+         !
+         do itheta = 1, ntheta
+            !
+            sxx(k) = sxx(k) + ee(itheta, k) * (n * (costh(itheta)**2 + 1.0) - 0.5)
+            syy(k) = syy(k) + ee(itheta, k) * (n * (sinth(itheta)**2 + 1.0) - 0.5)
+            sxy(k) = sxy(k) + ee(itheta, k) * n * sinth(itheta) * costh(itheta)
+            !
+         enddo
+         !
+         sxx(k) = sxx(k) * dtheta
+         syy(k) = syy(k) * dtheta
+         sxy(k) = sxy(k) * dtheta
+         !
+      enddo
+      !$omp end parallel do
+      !
+      ! Gradients on the surrounding-point stencil kp (the same stencil as dhdx and dhdy)
+      !
+      call node_gradient(sxx, dsxxdx, dsxxdy)
+      call node_gradient(syy, dsyydx, dsyydy)
+      call node_gradient(sxy, dsxydx, dsxydy)
+      !
+      ! Force per unit mass: Fx = -(dSxx/dx + dSxy/dy) / (rho * h), Fy = -(dSxy/dx + dSyy/dy) / (rho * h)
+      !
+      !$omp parallel do schedule(static)
+      do k = 1, no_nodes
+         !
+         if (inner(k) .and. depth(k) > hmin) then
+            !
+            Fx(k) = -(dsxxdx(k) + dsxydy(k)) / (rho * depth(k))
+            Fy(k) = -(dsxydx(k) + dsyydy(k)) / (rho * depth(k))
+            !
+         else
+            !
+            Fx(k) = 0.0
+            Fy(k) = 0.0
+            !
+         endif
+         !
+      enddo
+      !$omp end parallel do
+      !
+      ! Neumann boundary nodes are not inner: copy the force from their connected inner node,
+      ! as is done for the energy in the solver
+      !
+      !$omp parallel do schedule(static) private(kn)
+      do k = 1, no_nodes
+         !
+         kn = neumannconnected(k)
+         !
+         if (kn > 0) then
+            !
+            Fx(k) = Fx(kn)
+            Fy(k) = Fy(kn)
+            !
+         endif
+         !
+         F(k) = sqrt(Fx(k)**2 + Fy(k)**2)
+         !
+      enddo
+      !$omp end parallel do
+      !
+      deallocate(sxx, syy, sxy, dsxxdx, dsxxdy, dsyydx, dsyydy, dsxydx, dsxydy)
+      !
+   end subroutine compute_radstress_force
+   !
+   !
+   subroutine node_gradient(s, dsdx, dsdy)
+      !
+      ! Gradient of a nodal field s, from a least-squares fit over the surrounding points kp
+      ! (the same fit that fm_surrounding_points uses for the bed slopes, but without the sign
+      ! flip from bed level to depth). Nodes that are not inner, or have no surrounding points,
+      ! get a zero gradient. Surrounding points that are not inner (edge and boundary nodes
+      ! without a computed wave field) are left out of the fit, so that it is one-sided next
+      ! to the edges of the SnapWave domain.
+      !
+      ! Input:
+      !   s    : field at the nodes
+      !
+      ! Output:
+      !   dsdx : gradient of s in x direction [unit of s / m]
+      !   dsdy : gradient of s in y direction [unit of s / m]
+      !
+      ! Called from: compute_radstress_force (snapwave_solver)
+      !
+      use snapwave_data, only: no_nodes, kp, inner, x, y, sferic
+      !
+      implicit none
+      !
+      real*4, dimension(no_nodes), intent(in)  :: s
+      real*4, dimension(no_nodes), intent(out) :: dsdx
+      real*4, dimension(no_nodes), intent(out) :: dsdy
+      !
+      real*8, parameter :: circumf_eq   = 40075017.d0
+      real*8, parameter :: circumf_pole = 40007863.d0
+      !
+      integer :: kn, j, kj
+      real*8  :: sxz, syz, sx2, sy2
+      real*8  :: dxp, dyp
+      !
+      !$omp parallel do schedule(static) private(j, kj, sxz, syz, sx2, sy2, dxp, dyp)
+      do kn = 1, no_nodes
+         !
+         dsdx(kn) = 0.0
+         dsdy(kn) = 0.0
+         !
+         if (.not. inner(kn)) cycle
+         !
+         if (sum(kp(:, kn)) <= 0) cycle
+         !
+         sxz = 0.d0
+         syz = 0.d0
+         sx2 = 0.d0
+         sy2 = 0.d0
+         !
+         do j = 1, size(kp, 1)
+            !
+            kj = kp(j, kn)
+            !
+            if (kj <= 0) cycle
+            !
+            ! Skip neighbours that are not inner (boundary or edge nodes without a
+            ! computed wave field), so that the fit is one-sided at the edges
+            !
+            if (.not. inner(kj)) cycle
+            !
+            if (sferic == 0) then
+               !
+               dxp = x(kj) - x(kn)
+               dyp = y(kj) - y(kn)
+               !
+            else
+               !
+               dxp = (x(kj) - x(kn)) * circumf_eq / 360.d0 * cosd(y(kn))
+               dyp = (y(kj) - y(kn)) * circumf_pole / 360.d0
+               !
+            endif
+            !
+            sxz = sxz + dxp * (s(kj) - s(kn))
+            syz = syz + dyp * (s(kj) - s(kn))
+            sx2 = sx2 + dxp**2
+            sy2 = sy2 + dyp**2
+            !
+         enddo
+         !
+         dsdx(kn) = real(sxz / max(sx2, 1.0d-10), 4)
+         dsdy(kn) = real(syz / max(sy2, 1.0d-10), 4)
+         !
+      enddo
+      !$omp end parallel do
+      !
+   end subroutine node_gradient
+   !
+   !
    subroutine solve_energy_balance2Dstat(x,y,dhdx, dhdy, no_nodes,inner, &
                                          w, ds, prev, &
                                          neumannconnected, &

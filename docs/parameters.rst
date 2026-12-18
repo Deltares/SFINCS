@@ -512,7 +512,16 @@ More parameters for model input (only for advanced users)
 	  :units:		-
 	  :default:		0.001 0.0025 0.0015
 	  :min:			2 values
-	  :max:			-	  
+	  :max:			-
+
+	**SnapWave:**
+
+	snapwave_wave_force - added from SFINCS v2.5.1 onwards
+	  :description:		How the incident-wave force from SnapWave is computed. 'dissipation': from the wave dissipation by breaking (and vegetation), directed along the mean wave direction. 'radstress': from the gradients of the radiation-stress tensor, -div(S)/(rho*h), built from the directional wave energy. Other values stop the model with an error.
+	  :units:		-
+	  :default:		dissipation
+	  :min:			dissipation
+	  :max:			radstress
 
 	**SnapWave infragravity waves:**
 	
