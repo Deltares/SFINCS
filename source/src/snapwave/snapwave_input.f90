@@ -11,7 +11,7 @@ module snapwave_input
    !     SnapWave process flags (IG waves, Herbers, wind, vegetation, wave
    !     force formulation).
    !     Called from couple_snapwave (sfincs_snapwave) and
-   !     read_snapwave_boundary_data (sfincs_bathtub).
+   !     initialize_bathtub_wave_setup (sfincs_bathtub).
    !
    ! ------------ Copyright notice SnapWave ------------
    !
@@ -51,7 +51,7 @@ contains
    !
    ! Reads snapwave data from sfincs.inp
    !
-   ! Called from: read_snapwave_boundary_data (sfincs_bathtub),
+   ! Called from: initialize_bathtub_wave_setup (sfincs_bathtub),
    !   couple_snapwave (sfincs_snapwave)
    !
    use snapwave_data
@@ -96,12 +96,15 @@ contains
    call get_keyword(500, 'snapwave_igwaves',                igwaves,              .true.)                      ! Include IG waves in SnapWave (default on)
    call get_keyword(500, 'snapwave_alpha_ig',               alpha_ig,             1.0)                         !TODO choose whether snapwave_alphaig or snapwave_gamma_ig
    call get_keyword(500, 'snapwave_gammaig',                gamma_ig,             0.7)                         ! Wave breaking parameter for IG waves, default=0.7
+   call get_keyword(500, 'snapwave_gammaxig',               gammax_ig,            1.0)                         ! Max IG wave height over water depth ratio (-), default 1.0
    call get_keyword(500, 'snapwave_gamma_fac_br',           gamma_fac_br,         0.45)                        ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point
    call get_keyword(500, 'snapwave_shinc2ig',               shinc2ig,             1.0)                         ! Ratio of how much of the calculated IG wave source term, is subtracted from the incident wave energy (0-1, 1=default=all energy as sink)
    call get_keyword(500, 'snapwave_alphaigfac',             alphaigfac,           1.0)                         ! Multiplication factor for IG shoaling source/sink term
    call get_keyword(500, 'snapwave_baldock_ratio_ig',       baldock_ratio_ig,     0.2)
    call get_keyword(500, 'snapwave_ig_opt',                 ig_opt,               1)
    call get_keyword(500, 'snapwave_iterative_srcig',        iterative_srcig,      .false.)                     ! Calculate IG source/sink term in the iterative loop (better, but potentially slower), or effectively based on previous timestep (faster, potential mismatch, default)
+   call get_keyword(500, 'snapwave_igfac_spreading',        igfac_spreading,      .false.)                     ! Reduce IG source term for directional spreading (van Ormondt et al., 2021), default off
+   call get_keyword(500, 'snapwave_igfac_xi',               igfac_xi,             0.0)                         ! Surf similarity parameter xi in the directional spreading reduction, f_D = exp(-0.048 * D**0.67 * (1 - tanh(0.51 * xi))), default 0 (spreading only, works for mild beaches); increase for less reduction
    !
    ! IG boundary conditions options:
    call get_keyword(500, 'snapwave_use_herbers',            igherbers,            .true.)                      ! Calculate IG Hm0&Tp with Herbers (default), or use user defined values (false > then snapwave_eeinc2ig & snapwave_Tinc2ig are used)
@@ -139,12 +142,13 @@ contains
    !
    close(500)
    !
-   ! Herbers and iterative IG source term are only used when IG waves are on
+   ! Herbers, iterative IG source term and IG spreading reduction are only used when IG waves are on
    !
    if (.not. igwaves) then
       !
       igherbers       = .false.
       iterative_srcig = .false.
+      igfac_spreading = .false.
       !
    elseif (.not. igherbers) then
       !
@@ -179,7 +183,25 @@ contains
       call write_log('SnapWave: Warning! nr_sweeps must be 1 or 4! Now set to 4.', 1)
       !
    endif
-   ! 
+   !
+   ! Only ig_opt 1 and 2 are implemented; any other value would silently switch off the IG source term
+   !
+   if (igwaves .and. ig_opt /= 1 .and. ig_opt /= 2) then
+      !
+      write(logstr,'(a,i0,a)')'Error ! snapwave_ig_opt = ', ig_opt, ' is not supported, use 1 (default) or 2 !'
+      call stop_sfincs(trim(logstr), 1)
+      !
+   endif
+   !
+   if (igfac_spreading .and. igfac_xi < 0.0) then
+      !
+      ! A negative xi would make the spreading reduction stronger than the formula of van Ormondt et al. (2021) allows
+      !
+      igfac_xi = 0.0
+      call write_log('SnapWave: Warning! snapwave_igfac_xi must be >= 0! Now set to 0.', 1)
+      !
+   endif
+   !
    restart           = .true.
    coupled_to_sfincs = .true.
    !

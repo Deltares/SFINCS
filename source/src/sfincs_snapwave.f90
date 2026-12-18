@@ -74,6 +74,7 @@ module sfincs_snapwave
    real*4,    dimension(:),   allocatable    :: snapwave_Tp
    real*4,    dimension(:),   allocatable    :: snapwave_Tp_ig   
    real*4,    dimension(:),   allocatable    :: snapwave_mean_direction
+   real*4,    dimension(:),   allocatable    :: snapwave_directional_spreading
    real*4,    dimension(:),   allocatable    :: snapwave_u10
    real*4,    dimension(:),   allocatable    :: snapwave_u10dir   
    real*4,    dimension(:),   allocatable    :: snapwave_Fx
@@ -84,8 +85,11 @@ module sfincs_snapwave
    real*4,    dimension(:),   allocatable    :: snapwave_Dfig
    real*4,    dimension(:),   allocatable    :: snapwave_cg
    real*4,    dimension(:),   allocatable    :: snapwave_beta
+   real*4,    dimension(:),   allocatable    :: snapwave_fac_ig_spreading
    real*4,    dimension(:),   allocatable    :: snapwave_srcig
-   real*4,    dimension(:),   allocatable    :: snapwave_alphaig   
+   real*4,    dimension(:),   allocatable    :: snapwave_alphaig
+   real*4,    dimension(:),   allocatable    :: snapwave_cgig
+   real*4,    dimension(:),   allocatable    :: snapwave_gam
    integer,   dimension(:,:), allocatable    :: snapwave_connected_nodes
    integer*4, dimension(:),   allocatable    :: index_snapwave_in_sfincs
    integer*4, dimension(:),   allocatable    :: index_sfincs_in_snapwave
@@ -116,8 +120,8 @@ contains
    !
    logical       :: crsgeo
    !
-   build_revision = '$Rev: git SFINCS_SnapWave:main' 
-   build_date     = '$Date: 2026-10-22'
+   build_revision = '$Rev: git SFINCS_SnapWave:branch:stable_snapwave_version' 
+   build_date     = '$Date: 2026-12-18'
    !
    call write_log('', 1)
    call write_log('----------- Welcome to SnapWave ---------', 1)
@@ -598,7 +602,7 @@ contains
    !
    real*8    :: t
    integer   :: k
-   ! 
+   !
    depth = snapwave_depth
    !
    zb = snapwave_z   
@@ -624,16 +628,31 @@ contains
    snapwave_cg                    = cg
    snapwave_beta                  = beta
    snapwave_srcig                 = srcig
-   snapwave_alphaig               = alphaig   
-   !   
+   snapwave_alphaig               = alphaig
+   snapwave_cgig                  = cg_ig
+   snapwave_gam                   = gam
+   !
    ! Convert wave force to correct unit [Dw/C] as expected by SFINCS, assumed to be piecewise (seems to work)
    snapwave_Fx                    = Fx * rho * depth
    snapwave_Fy                    = Fy * rho * depth
    !
    ! Pre-alculate wave forces limiter factor
-   snapwave_fwmaxfac = 0.25 * sqrt(g) * rho * gammax**2 / tpmean_bwv    
+   snapwave_fwmaxfac = 0.25 * sqrt(g) * rho * gammax**2 / tpmean_bwv
    !
    ! FIXME - should we limit snapwave_fwmaxfac to a certain range?
+   !
+   if (.not. allocated(snapwave_directional_spreading)) then
+      !
+      allocate(snapwave_directional_spreading(no_nodes))
+      allocate(snapwave_fac_ig_spreading(no_nodes))
+      !
+   endif
+   !
+   ! Directional spreading: boundary mean (as used for the IG source term reduction), in degrees,
+   ! and the IG source term reduction factor: both uniform in space, stored per node for the output
+   !
+   snapwave_directional_spreading = dsmean_bwv * 180.0 / pi
+   snapwave_fac_ig_spreading      = fac_ig_spreading
    !
    ! Loop over points and set H, Tp, cg and direction to 0 where H and/or H_ig are zero,
    ! or where the depth is below hmin (dry nodes).
@@ -645,10 +664,12 @@ contains
       !
       if (depth(k) <= hmin .or. snapwave_H(k) <= 0.0) then
          !
-         snapwave_H(k)              = 0.0
-         snapwave_Tp(k)             = 0.0
-         snapwave_mean_direction(k) = 0.0
-         snapwave_cg(k)             = 0.0
+         snapwave_H(k)                     = 0.0
+         snapwave_Tp(k)                    = 0.0
+         snapwave_mean_direction(k)        = 0.0
+         snapwave_directional_spreading(k) = 0.0
+         snapwave_cg(k)                    = 0.0
+         snapwave_gam(k)                   = 0.0
          !
       endif
       !
@@ -656,6 +677,7 @@ contains
          !
          snapwave_H_ig(k)  = 0.0
          snapwave_Tp_ig(k) = 0.0
+         snapwave_cgig(k)  = 0.0
          !
       endif
       !

@@ -77,6 +77,7 @@ module sfincs_lib
    use sfincs_log
    use sfincs_timers
    use sfincs_timestep_analysis
+   use sfincs_wave_statistics
    !
    implicit none
    !
@@ -142,7 +143,7 @@ module sfincs_lib
    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
    !
    build_revision = "$Rev: v2.5.1beta Hautacam+branch:stable_snapwave_version"
-   build_date     = "$Date: 2026-11-27"
+   build_date     = "$Date: 2026-12-18"
    !
    call write_startup_log()
    !
@@ -154,13 +155,15 @@ module sfincs_lib
    call write_log('Reading input file ...', 0) 
    call read_sfincs_input()     ! Reads sfincs.inp
    !
-   if (.not. bathtub) then
+   if (.not. bathtub .or. snapwavewind) then
+      !
+      ! In bathtub mode, meteo is only needed as wind input for SnapWave wind growth
       !
       call write_log('Reading meteo data ...', 0)
       !
       call read_meteo_data()       ! Reads meteo data (amu, amv, spw file etc.)
       !
-   endif   
+   endif
    !
    call write_log('Preparing domain ...', 0)
    !
@@ -185,6 +188,8 @@ module sfincs_lib
    call initialize_src_structures()   ! Reads drn file (pumps / culverts / check valves / gates) and dkb file (dike breaches)
    !
    call initialize_urban_drainage()   ! Reads urb file (per-zone polygon drainage + outfall)
+   !
+   call initialize_wave_statistics()  ! Hm0 from the water-level variance (storehm0zs)
    !
    if (nonhydrostatic) then
       !
@@ -219,6 +224,15 @@ module sfincs_lib
       !
       call write_log('Coupling with SnapWave ...', 1)
       call couple_snapwave(crsgeo)
+      !
+   endif
+   !
+   if (bathtub_wave_setup) then
+      !
+      ! After couple_snapwave, so that the full SnapWave run (bathtub_snapwave) and the
+      ! bathtub wave setup share the SnapWave boundary conditions
+      !
+      call initialize_bathtub_wave_setup()
       !
    endif
    !
@@ -492,21 +506,29 @@ module sfincs_lib
       !
       call update_boundaries(t, dt)
       !
-      if (snapwave .and. update_waves) then
-         !
-         ! Update wave fields from SnapWave coupling (this happens at intervals of dtwave)
-         !
-         call update_wave_field(t)
-         !
-      endif
-      !
       if (bathtub) then
          !
          ! In bathtub mode, only update water levels based on boundary conditions
          !
          call bathtub_compute_water_levels()
          !
+         if (snapwave .and. update_waves) then
+            !
+            ! Update wave fields from SnapWave on the new bathtub water levels (bathtub_snapwave)
+            !
+            call update_wave_field(t)
+            !
+         endif
+         !
       else
+         !
+         if (snapwave .and. update_waves) then
+            !
+            ! Update wave fields from SnapWave coupling (this happens at intervals of dtwave)
+            !
+            call update_wave_field(t)
+            !
+         endif
          !
          ! And now for the real computations ! Unless we're in bathtub mode
          !
@@ -536,7 +558,7 @@ module sfincs_lib
          !      
          if (nonhydrostatic) then
             !
-            if (t < nh_tstop) then ! Check if non-hydrostatic corrections still need to be made
+            if (t < nonh_tstop) then ! Check if non-hydrostatic corrections still need to be made
                !
                ! Apply non-hydrostatic pressure corrections to q and uv
                !
@@ -549,6 +571,14 @@ module sfincs_lib
          ! Update water levels (also adds discharges, drainage structures, infiltration and urban drainage to qsrc)
          !
          call update_continuity(t, dt)
+         !
+         if (store_hm0_zs) then
+            !
+            call timer_start('zs variance')
+            call update_wave_statistics(dt)
+            call timer_stop('zs variance')
+            !
+         endif
          !
       endif   
       !
@@ -624,6 +654,8 @@ module sfincs_lib
    !
    call finalize_output(t, ntmaxout, tmaxout)
    !
+   call finalize_wave_statistics()
+   !
    call finalize_openacc() ! Exit data region
    !
    call write_finished_log(dtavg)
@@ -637,6 +669,14 @@ module sfincs_lib
    if (write_time_output) then
       !
       call write_runtimes_file(123, 'runtimes.txt')
+      !
+   endif
+   !
+   if (nonhydrostatic .and. nh_solve_count > 0) then
+      !
+      write(logstr,'(a,f8.2,a,i0,a,i0,a)') ' Non-hydrostatic CG iterations : ', &
+         real(nh_iter_total) / real(nh_solve_count), ' avg / ', nh_iter_max, ' max  (', nh_solve_count, ' solves)'
+      call write_log(logstr, 1)
       !
    endif
    !

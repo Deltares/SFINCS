@@ -59,6 +59,7 @@ module sfincs_data
       !!!
       logical       :: bmi
       logical       :: use_qext
+      logical       :: use_dzbext
       !!!
       !!! Constants
       !!!
@@ -113,6 +114,7 @@ module sfincs_data
       real*4 pavbnd
       real*4 gapres
       real*4 advlim
+      real*4 movingbed_filter        ! depth filter of the moving bed (dzbext): Gaussian std = factor x depth of the moving cells, applied to the surface lift and to the non-hydrostatic moving-bed source; 0 = raw (no filter)
       real*4 slopelim
       real*4 twet_threshold
       real*4, dimension(:), allocatable :: cd_wnd
@@ -127,6 +129,7 @@ module sfincs_data
       real*4 spw_merge_frac
       real*4 tsunami_arrival_threshold
       real*4 dtwave
+      real*4 hm0zs_filter_time
       real*4 horton_kr_kd
       real*4 btrelax
       real*4 structure_relax
@@ -139,10 +142,7 @@ module sfincs_data
       !real*4 dzdsbnd
       !real*4 manningbnd
       real*4 nuviscfac ! Factor on viscosity for 'difficult' points. Used in sfincs_momentum.f90.
-      real*4 nh_fnudge
-      real*4 nh_tstop
-      integer nh_itermax
-      real*4 nh_tol
+      logical zb_effective ! subgrid + non-hydrostatic: zb is recomputed every step in continuity as the effective bed zs - z_volume/area
       real*4 runup_gauge_depth
       real*4 factor_wind
       real*4 factor_pres
@@ -243,6 +243,7 @@ module sfincs_data
       logical       :: store_t_zsmax
       logical       :: store_velocity
       logical       :: store_twet
+      logical       :: store_hm0_zs
       logical       :: store_hsubgrid
       logical       :: store_hmean      
       logical       :: store_river_discharge
@@ -299,7 +300,8 @@ module sfincs_data
       logical       :: use_bcafile
       logical       :: snapwave_use_nearest
       logical       :: bathtub
-      logical       :: bathtub_snapwave      
+      logical       :: bathtub_snapwave
+      logical       :: bathtub_wave_setup
       !!!
       !!! Static data
       !!!
@@ -357,7 +359,6 @@ module sfincs_data
       integer*1,          dimension(:),   allocatable :: kfuv
       integer*1,          dimension(:),   allocatable :: mask_adv
       integer*1,          dimension(:),   allocatable :: scs_rain   ! logic if previous time step was raining
-      integer*1,          dimension(:),   allocatable :: mask_nonh
       !
       ! Quadtree
       !
@@ -641,6 +642,8 @@ module sfincs_data
       real*4, dimension(:),   allocatable :: zsderv
       real*4, dimension(:),   allocatable :: z_wetfrac ! wet-area fraction of the cell (subgrid), for the wiggle suppression
       real*4, dimension(:),   allocatable, target :: qext
+      real*4, dimension(:),   allocatable, target :: dzbext
+      real*4, dimension(:),   allocatable :: dzbext_filtered   ! depth-filtered bed increment of the last update_bed_level call on wet cells (0 on dry cells): the surface lift and the nonh moving-bed source
       real*4, dimension(:),   allocatable, target :: uorb
       real*4, dimension(:),   allocatable :: gnapp2
       !
@@ -1046,6 +1049,8 @@ module sfincs_data
     if(allocated(uv0)) deallocate(uv0)
     if(allocated(twet)) deallocate(twet)
     if(allocated(qext)) deallocate(qext)
+    if(allocated(dzbext)) deallocate(dzbext)
+    if(allocated(dzbext_filtered)) deallocate(dzbext_filtered)
     !
 !    if(allocated(huu)) deallocate(huu)
 !    if(allocated(hvv)) deallocate(hvv)

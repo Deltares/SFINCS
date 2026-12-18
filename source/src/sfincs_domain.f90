@@ -25,11 +25,6 @@ module sfincs_domain
    !     cells and uv points.
    !     Called from: initialize_domain (sfincs_domain)
    !
-   !   compute_zbuvmx()
-   !     Compute the bed level threshold zbuvmx at the uv points (highest adjacent bed level
-   !     plus huthresh).
-   !     Called from: update_zbuv (sfincs_bmi)
-   !
    !   initialize_boundaries()
    !     Count the boundary cells per type and set up the boundary index arrays.
    !     Called from: initialize_domain (sfincs_domain)
@@ -233,6 +228,7 @@ contains
    ! Called from: initialize_domain (sfincs_domain)
    !
    use sfincs_data
+   use sfincs_nonhydrostatic, only: mask_nonh
    use quadtree
    !
    implicit none
@@ -1388,7 +1384,13 @@ contains
          !
          if (kcs(nm) /= 1) cycle ! not a regular point
          !
-         ! Check if point has 4 neighbors with kcs = 1
+         ! A neighbour that exists has to be a regular or open-boundary cell at the same
+         ! refinement level. A neighbour that does not exist is a closed wall, which the
+         ! solver handles as a solid-wall condition (no face, no flux): such cells take part
+         ! in the pressure solve. Leaving a hydrostatic strip along the walls gives spurious
+         ! growth along the walls once advection is active there (NTHMP BP07: gauge peaks
+         ! 40 to 60 % too high). A model of one row (nmax == 1) has no neighbours across and
+         ! becomes a 1-D pressure problem.
          !
          ! Left
          !
@@ -1396,9 +1398,11 @@ contains
          !
          nmd = z_index_z_md1(nm)
          !
-         if (nmd == 0) cycle ! no neighbor
-         !
-         if (kcs(nmd) /= 1) cycle ! neighbor is not a regular point
+         if (nmd > 0) then
+            !
+            if (kcs(nmd) < 1 .or. kcs(nmd) > 3) cycle ! allow regular (1) or open-boundary (2/3) neighbour
+            !
+         endif
          !
          ! Right
          !
@@ -1406,33 +1410,53 @@ contains
          !
          nmu = z_index_z_mu1(nm)
          !
-         if (nmu == 0) cycle ! no neighbor
+         if (nmu > 0) then
+            !
+            if (kcs(nmu) < 1 .or. kcs(nmu) > 3) cycle ! allow regular (1) or open-boundary (2/3) neighbour
+            !
+         endif
          !
-         if (kcs(nmu) /= 1) cycle ! neighbor is not a regular point
+         if (nmax > 1) then
+            !
+            ! Bottom
+            !
+            if (z_flags_nd(nm) /= 0) cycle ! not a regular neighbor
+            !
+            ndm = z_index_z_nd1(nm)
+            !
+            if (ndm > 0) then
+               !
+               if (kcs(ndm) < 1 .or. kcs(ndm) > 3) cycle ! allow regular (1) or open-boundary (2/3) neighbour
+               !
+            endif
+            !
+            ! Top
+            !
+            if (z_flags_nu(nm) /= 0) cycle ! not a regular neighbor
+            !
+            num = z_index_z_nu1(nm)
+            !
+            if (num > 0) then
+               !
+               if (kcs(num) < 1 .or. kcs(num) > 3) cycle ! allow regular (1) or open-boundary (2/3) neighbour
+               !
+            endif
+            !
+         endif
          !
-         ! Bottom
+         ! All existing neighbours are regular, so copy from the mask in the quadtree file.
+         ! A regular grid (no quadtree file) has no such mask: the correction is applied
+         ! everywhere.
          !
-         if (z_flags_nd(nm) /= 0) cycle ! not a regular neighbor
-         !
-         ndm = z_index_z_nd1(nm)
-         !
-         if (ndm == 0) cycle ! no neighbor
-         !
-         if (kcs(ndm) /= 1) cycle ! neighbor is not a regular point
-         !
-         ! Top
-         !
-         if (z_flags_nu(nm) /= 0) cycle ! not a regular neighbor
-         !
-         num = z_index_z_nu1(nm)
-         !
-         if (num == 0) cycle ! no neighbor
-         !
-         if (kcs(num) /= 1) cycle ! neighbor is not a regular point
-         !
-         ! This cell has 4 regular neighbors, so copy from quadtree mask
-         !
-         mask_nonh(nm) = quadtree_nonh_mask(index_quadtree_in_sfincs(nm))
+         if (allocated(quadtree_nonh_mask)) then
+            !
+            mask_nonh(nm) = quadtree_nonh_mask(index_quadtree_in_sfincs(nm))
+            !
+         else
+            !
+            mask_nonh(nm) = 1
+            !
+         endif
          !
       enddo
       !
@@ -1834,25 +1858,26 @@ contains
       !
       call read_subgrid_file()
       !
-      ! In case of nonh, we also need zb
+      ! In case of nonh, we also need a bed level per cell. Subgrid models have no reliable zb
+      ! in the grid file, so use the effective bed implied by the subgrid tables at full
+      ! wetness, zb = z_zmax - z_volmax / area: the cell-mean bed. From the first time step
+      ! onward continuity maintains the water-level-dependent effective bed
+      ! zb = zs - z_volume / area (zb_effective). The non-hydrostatic solver takes the depth
+      ! and the bed-slope term from the current zb every time step.
       !
       if (nonhydrostatic) then
          !
          allocate(zb(np))
          !
-         if (use_quadtree) then
+         do ip = 1, np
             !
-            do ip = 1, np
-               zb(ip) = quadtree_zz(index_quadtree_in_sfincs(ip))
-            enddo   
+            if (crsgeo) then
+               zb(ip) = subgrid_z_zmax(ip) - subgrid_z_volmax(ip) / cell_area_m2(ip)
+            else
+               zb(ip) = subgrid_z_zmax(ip) - subgrid_z_volmax(ip) / cell_area(z_flags_iref(ip))
+            endif
             !
-         else
-            !
-            ! Produce error message
-            !
-            call write_log('Error!    : combination of nonhydrostatic solver with quadtree grid with nr_levels > 1 is not supported ', 1)             
-            !
-         endif
+         enddo
          !
       endif
       !
@@ -1862,30 +1887,6 @@ contains
    !
    end subroutine
    
-   subroutine compute_zbuvmx()
-   !
-   ! Compute the bed level threshold zbuvmx at the uv points (highest adjacent bed level
-   ! plus huthresh).
-   !
-   ! Called from: update_zbuv (sfincs_bmi)
-   !
-   use sfincs_data
-   !
-   integer :: ip
-   integer :: nm
-   integer :: nmu
-   !
-   do ip = 1, npuv
-      !
-      nm  = uv_index_z_nm(ip)
-      nmu = uv_index_z_nmu(ip)
-      !
-      zbuvmx(ip) = max(zb(nm), zb(nmu)) + huthresh
-      !   
-   enddo      
-   !
-   end subroutine
-
    subroutine initialize_boundaries()
    !
    ! Count the boundary cells per type and set up the boundary index arrays.
@@ -2641,15 +2642,15 @@ contains
    !
    ! The following arrays are still needed for the timestep analysis (see sfincs_ncoutput.F90)
    !
+   ! The single-face arrays z_index_uv_md1/mu1/nd1/nu1 are kept: with uv_flags_type they give
+   ! the same-level neighbour of every cell, which the moving-bed depth filter
+   ! (depth_filter_cell_field) walks at run time.
+   !
    if (.not. timestep_analysis) then
       !
-      if (allocated(z_index_uv_md1)) deallocate(z_index_uv_md1)
       if (allocated(z_index_uv_md2)) deallocate(z_index_uv_md2)
-      if (allocated(z_index_uv_mu1)) deallocate(z_index_uv_mu1)
       if (allocated(z_index_uv_mu2)) deallocate(z_index_uv_mu2)
-      if (allocated(z_index_uv_nd1)) deallocate(z_index_uv_nd1)
       if (allocated(z_index_uv_nd2)) deallocate(z_index_uv_nd2)
-      if (allocated(z_index_uv_nu1)) deallocate(z_index_uv_nu1)
       if (allocated(z_index_uv_nu2)) deallocate(z_index_uv_nu2)
       !
    endif

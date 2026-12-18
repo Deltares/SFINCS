@@ -218,10 +218,12 @@ module sfincs_ncoutput_helpers
       integer :: patm_varid, wind_u_varid, wind_v_varid, precip_varid
       integer :: hm0_varid, hm0ig_varid, snapwavemsk_varid, tp_varid, tpig_varid, wavdir_varid
       integer :: fwx_varid, fwy_varid, beta_varid, snapwavedepth_varid
+      integer :: fac_ig_spreading_varid
       integer :: zsm_varid, tsunami_arrival_time_varid, average_required_timestep_varid, percentage_limiting_varid
       integer :: inp_varid, total_runtime_varid, average_dt_varid, status_varid
       integer :: manning_varid
       integer :: pnonh_varid
+      integer :: hm0_zs_varid
       integer :: subgridslope_varid
       ! Vegetation
       integer :: nsec_dimid
@@ -258,9 +260,12 @@ module sfincs_ncoutput_helpers
       integer :: zs_varid, h_varid, u_varid, v_varid, prcp_varid, cumprcp_varid, discharge_varid, uvmag_varid, uvdir_varid
       integer :: patm_varid, wind_speed_varid, wind_dir_varid
       integer :: inp_varid, total_runtime_varid, average_dt_varid, status_varid
-      integer :: hm0_varid, hm0ig_varid, zsm_varid, tp_varid, tpig_varid, wavdir_varid
+      integer :: hm0_varid, hm0ig_varid, zsm_varid, tp_varid, tpig_varid, wavdir_varid, dirspr_varid
+      integer :: fac_ig_spreading_varid
       integer :: dw_varid, df_varid, dwig_varid, dfig_varid, cg_varid, beta_varid, srcig_varid, alphaig_varid
+      integer :: cgig_varid, gam_varid
       integer :: runup_gauge_name_varid, runup_gauge_zs_varid
+      integer :: hm0_zs_varid
       !
    end type
    !

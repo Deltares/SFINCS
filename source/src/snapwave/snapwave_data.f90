@@ -107,7 +107,8 @@ module snapwave_data
    !
    real*4,  dimension(:),       allocatable    :: beta
    real*4,  dimension(:),       allocatable    :: srcig
-   real*4,  dimension(:),       allocatable    :: alphaig   
+   real*4,  dimension(:),       allocatable    :: alphaig
+   real*4,  dimension(:),       allocatable    :: gam                     ! local incident wave height over water depth ratio (max over directions)
    !
    integer*4,  dimension(:),     allocatable    :: index_snapwave_in_quadtree
    integer*4,  dimension(:),     allocatable    :: index_quadtree_in_snapwave
@@ -136,6 +137,7 @@ module snapwave_data
    integer                                     :: ntwbnd                  ! number of time points wave boundary 
    real*4                                      :: hsmean_bwv              ! mean hs over boundary points for given time
    real*4                                      :: tpmean_bwv              ! mean tp over boundary points for given time
+   real*4                                      :: dsmean_bwv              ! mean directional spreading (rad) over boundary points for given time
    real*4                                      :: wdmean_bwv              ! mean wave direction for given time, used to make theta grid
    real*4                                      :: zsmean_bwv              ! mean water level for given time, used to make theta grid
    real*8,  dimension(:),     allocatable      :: x_bwv                   ! x coordinates of boundary points
@@ -293,14 +295,17 @@ module snapwave_data
    !
    integer                                   :: ig_opt          ! option of IG wave settings (1 = default = conservative shoaling based dSxx and Baldock breaking)   
    real*4                                    :: alpha_ig,gamma_ig ! coefficients in Baldock wave breaking dissipation model for IG waves
+   real*4                                    :: gammax_ig       ! max IG wave height/water depth ratio
    real*4                                    :: gamma_fac_br    ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point   
    real*4                                    :: shinc2ig        ! Ratio of how much of the calculated IG wave source term, is subtracted from the incident wave energy (0-1, 0=default)
    real*4                                    :: alphaigfac      ! Multiplication factor for IG shoaling source/sink term, default = 1.0
+   real*4                                    :: igfac_xi        ! Surf similarity parameter xi in the IG directional spreading reduction (van Ormondt et al., 2021), default = 0.0
+   real*4                                    :: fac_ig_spreading ! Reduction factor on the IG source term for directional spreading (van Ormondt et al., 2021), uniform in space
    real*4                                    :: eeinc2ig        ! ratio of incident wave energy as first estimate of IG wave energy at boundary
    real*4                                    :: Tinc2ig         ! ratio compared to period Tinc to estimate Tig 
    !
    real*4                                    :: baldock_ratio_ig   ! option controlling from what depth wave breaking should take place for IG waves: (Hk>baldock_ratio*Hmx(k)), default baldock_ratio_ig=0.2    
-   integer                                   :: tpig_opt        ! IG wave period option based on Herbers calculated spectrum, only used if igherbers = true. Options are: 1=Tm01 (default), 2=Tpsmooth, 3=Tp, 4=Tm-1,0    
+   integer                                   :: tpig_opt        ! IG wave period option based on Herbers calculated spectrum, only used if igherbers = true. Options are: 1=Tm01 (default), 2=Tpsmooth, 3=Tp, 4=Tm-1,0
    !
    ! Switches
    logical                                   :: igwaves             ! switch whether include IG or not
@@ -308,6 +313,7 @@ module snapwave_data
    logical                                   :: vegetation          ! switch whether include veggie or not      
    logical                                   :: igherbers           ! IG Hm0&Tp at boundary from Herbers (true), or from snapwave_eeinc2ig & snapwave_Tinc2ig (false)
    logical                                   :: iterative_srcig     ! IG source/sink term calculated in the iterative loop (true, bit slower), or based on previous timestep (false)
+   logical                                   :: igfac_spreading     ! reduce IG source term for directional spreading (van Ormondt et al., 2021)
    real*4                                    :: crit
    integer                                   :: nr_sweeps
    logical                                   :: wave_force_radstress ! wave force from radiation-stress gradients (.true.) or from dissipation (.false., default)
