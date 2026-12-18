@@ -4,25 +4,22 @@ module sfincs_bathtub
    !
    ! Bathtub flooding mode: water levels in all cells are set directly from the interpolated
    ! boundary water levels, without solving the momentum and continuity equations.
-   ! Optionally uses SnapWave boundary wave heights.
+   ! With SnapWave, the boundary water levels are raised by a factor times the SnapWave
+   ! boundary wave height; the full SnapWave solver can run alongside (bathtub_snapwave).
    !
    ! Subroutines / functions:
    !
    !   initialize_bathtub()
-   !     Set up the bathtub boundary conditions and the interpolation weights per cell.
+   !     Set up the interpolation weights per cell and switch off unused processes.
+   !     Called from: sfincs_initialize (sfincs_lib)
+   !
+   !   initialize_bathtub_wave_setup()
+   !     Add bathtub_fac_hs * Hs from the SnapWave boundary conditions to the boundary water levels.
    !     Called from: sfincs_initialize (sfincs_lib)
    !
    !   bathtub_compute_water_levels()
    !     Set the water level in every cell from the weighted boundary water levels.
    !     Called from: sfincs_update (sfincs_lib)
-   !
-   !   read_snapwave_boundary_data()
-   !     Read the SnapWave input and wave boundary points for use in bathtub mode.
-   !     Called from: initialize_bathtub (sfincs_bathtub)
-   !
-   !   update_snapwave_boundary_data(tb)
-   !     Interpolate the SnapWave boundary wave heights to time tb.
-   !     Called from: initialize_bathtub (sfincs_bathtub)
    !
    ! ------------ Copyright notice SFINCS ------------
    !
@@ -56,133 +53,168 @@ module sfincs_bathtub
 integer*4, dimension(:),   allocatable :: bathtub_i1
 integer*4, dimension(:),   allocatable :: bathtub_i2
 real*4,    dimension(:),   allocatable :: bathtub_w1
-integer*4                              :: bathtub_snapwave_nwbnd
-real*4, allocatable  :: bathtub_snapwave_x_bwv(:)
-real*4, allocatable  :: bathtub_snapwave_y_bwv(:)
-real*4, allocatable  :: bathtub_snapwave_hs_bwv(:)
-integer, allocatable :: bathtub_snapwave_i1(:)
-integer, allocatable :: bathtub_snapwave_i2(:)
-real*4, allocatable  :: bathtub_snapwave_w1(:)
 
 contains
    !
+   !
    subroutine initialize_bathtub()
-   !
-   ! Creates bathtub boundary conditions and determines weighting factors
-   !
-   ! Called from: sfincs_initialize (sfincs_lib)
-   !
-   use sfincs_data
-   use geometry
-   use quadtree
-   use sfincs_error
-   use sfincs_log
-   !
-   implicit none
-   !
-   integer   :: ip, ib, itb
-   integer   :: i1, i2
-   real*4    :: w1, w2
-   real*4    :: h1, h2
-   real*8    :: t8
-   !
-   if (bathtub_snapwave) then
       !
-      ! First read wave boundary conditions. Same as in snapwave.
-      ! We cannot use snapwave_data and snapwave_boundaries unfortunately, as these share common variable names.
+      ! Determine the interpolation weights from the boundary points to every cell, and
+      ! switch off the processes that bathtub mode does not use.
       !
-      call read_snapwave_boundary_data() ! snapwave_boundaries
+      ! Called from: sfincs_initialize (sfincs_lib)
       !
-      if (bathtub_snapwave_nwbnd == 0) then
+      use sfincs_data
+      use geometry
+      !
+      implicit none
+      !
+      integer :: ip
+      integer :: i1, i2
+      real*4  :: w1, w2
+      !
+      ! Determine indices and weight for each grid point
+      !
+      allocate(bathtub_i1(np))
+      allocate(bathtub_i2(np))
+      allocate(bathtub_w1(np))
+      !
+      do ip = 1, np
          !
-         ! No wave boundary conditions given: turn off the wave contribution to the bathtub water levels
+         call interp_segment(x_bnd, y_bnd, nbnd, z_xz(ip), z_yz(ip), i1, i2, w1, w2)
          !
-         call write_log('Warning : bathtub mode with SnapWave but without wave boundary conditions, wave contribution to bathtub water levels is turned off', 1)
-         !
-         bathtub_snapwave = .false.
-         !
-      endif
-      !
-   endif
-   !
-   if (bathtub_snapwave) then
-      !
-      ! Determine weights and indices for each wave boundary point
-      !
-      allocate(bathtub_snapwave_i1(nbnd))
-      allocate(bathtub_snapwave_i2(nbnd))
-      allocate(bathtub_snapwave_w1(nbnd))
-      !
-      ! Loop along boundary points
-      !
-      do ib = 1, nbnd
-         !
-         call interp_segment(bathtub_snapwave_x_bwv, bathtub_snapwave_y_bwv, bathtub_snapwave_nwbnd, x_bnd(ib), y_bnd(ib), i1, i2, w1, w2)
-         !
-         bathtub_snapwave_i1(ib) = i1
-         bathtub_snapwave_i2(ib) = i2
-         bathtub_snapwave_w1(ib) = w1      
+         bathtub_i1(ip) = i1
+         bathtub_i2(ip) = i2
+         bathtub_w1(ip) = w1
          !
       enddo
       !
-      ! Loop through times in bzs file and add f*Hm0 (typically f=0.2)
+      ! initialize_domain sets the meteo flags again from the input files, so switch them
+      ! off here. Wind is only kept as input for SnapWave wind growth.
+      !
+      if (.not. snapwavewind) then
+         !
+         meteo3d    = .false.
+         wind       = .false.
+         store_wind = .false.
+         !
+      endif
+      !
+      store_meteo            = .false.
+      store_wind_max         = .false.
+      precip                 = .false.
+      patmos                 = .false.
+      infiltration           = .false.
+      store_velocity         = .false.
+      store_maximum_velocity = .false.
+      !
+   end subroutine initialize_bathtub
+   !
+   !
+   subroutine initialize_bathtub_wave_setup()
+      !
+      ! Raise the boundary water levels by bathtub_fac_hs * Hs, with Hs interpolated from the
+      ! SnapWave wave boundary conditions to every boundary point and boundary time.
+      ! When the full SnapWave solver runs, its boundary conditions have already been read
+      ! by couple_snapwave and are reused.
+      !
+      ! Called from: sfincs_initialize (sfincs_lib)
+      !
+      use sfincs_data
+      use geometry
+      use sfincs_log
+      use snapwave_data,       only: sw_nwbnd => nwbnd, sw_itwbndlast => itwbndlast, &
+                                     x_bwv, y_bwv, hst_bwv, &
+                                     snapwave_bndfile, snapwave_jonswapfile, netsnapwavefile
+      use snapwave_boundaries, only: read_boundary_data, update_boundary_points
+      use snapwave_input,      only: read_snapwave_input
+      !
+      implicit none
+      !
+      integer :: ib, itb
+      integer :: itwbndlast_saved
+      real*4  :: w2
+      real*4  :: h1, h2
+      real*8  :: t8
+      logical :: wave_bnd
+      !
+      integer, dimension(:), allocatable :: i1, i2
+      real*4,  dimension(:), allocatable :: w1
+      !
+      ! Read the SnapWave input and wave boundary conditions, unless couple_snapwave has
+      ! already done so
+      !
+      wave_bnd = .true.
+      !
+      if (.not. snapwave) then
+         !
+         call read_snapwave_input()
+         !
+         if (snapwave_jonswapfile == 'none' .and. netsnapwavefile == 'none' .and. snapwave_bndfile(1:4) == 'none') then
+            !
+            wave_bnd = .false.
+            !
+         else
+            !
+            call read_boundary_data()
+            !
+         endif
+         !
+      endif
+      !
+      if (wave_bnd) wave_bnd = (sw_nwbnd > 0)
+      !
+      if (.not. wave_bnd) then
+         !
+         ! No wave boundary conditions given: no wave contribution to the bathtub water levels
+         !
+         call write_log('Warning : bathtub mode with SnapWave but without wave boundary conditions, wave contribution to bathtub water levels is turned off', 1)
+         !
+         return
+         !
+      endif
+      !
+      ! Determine weights and indices of the wave boundary points for each boundary point
+      !
+      allocate(i1(nbnd))
+      allocate(i2(nbnd))
+      allocate(w1(nbnd))
+      !
+      do ib = 1, nbnd
+         !
+         call interp_segment(real(x_bwv), real(y_bwv), sw_nwbnd, x_bnd(ib), y_bnd(ib), i1(ib), i2(ib), w1(ib), w2)
+         !
+      enddo
+      !
+      ! Loop through times in bzs file and add f*Hm0 (typically f=0.2). The time index of the
+      ! SnapWave boundary conditions is restored afterwards, so that a full SnapWave run
+      ! starts its search from the beginning of the series.
+      !
+      itwbndlast_saved = sw_itwbndlast
       !
       do itb = 1, ntbnd
          !
-         ! Need to convert t_bnd to real*8
-         !
          t8 = t_bnd(itb)
          !
-         call update_snapwave_boundary_data(t8)
+         call update_boundary_points(t8, .true.)
          !
-         ! Loop through boundary points
+         do ib = 1, nbnd
+            !
+            h1 = hst_bwv(i1(ib))
+            h2 = hst_bwv(i2(ib))
+            w2 = 1.0 - w1(ib)
+            !
+            zs_bnd(ib, itb) = zs_bnd(ib, itb) + bathtub_fac_hs * (w1(ib) * h1 + w2 * h2)
+            !
+         enddo
          !
-         do ib = 1, nbnd            
-            !
-            h1 = bathtub_snapwave_hs_bwv(bathtub_snapwave_i1(ib))
-            h2 = bathtub_snapwave_hs_bwv(bathtub_snapwave_i2(ib))
-            w1 = bathtub_snapwave_w1(ib)
-            w2 = 1.0 - w1
-            !
-            zs_bnd(ib, itb) = zs_bnd(ib, itb) + bathtub_fac_hs * (w1 * h1 + w2 * h2)
-            !
-         enddo   
-         !
-      enddo   
+      enddo
       !
-   endif   
-   !
-   ! Determine indices and weight for each grid point
-   !
-   allocate(bathtub_i1(np))
-   allocate(bathtub_i2(np))
-   allocate(bathtub_w1(np))
-   !
-   do ip = 1, np
+      sw_itwbndlast = itwbndlast_saved
       !
-      call interp_segment(x_bnd, y_bnd, nbnd, z_xz(ip), z_yz(ip), i1, i2, w1, w2)
-      !
-      bathtub_i1(ip) = i1
-      bathtub_i2(ip) = i2
-      bathtub_w1(ip) = w1
-      !
-   enddo
+   end subroutine initialize_bathtub_wave_setup
    !
-   meteo3d = .false.
-   wind = .false.
-   store_meteo = .false.
-   store_wind = .false.
-   store_wind_max = .false.
-   precip = .false.
-   patmos = .false.
-   snapwave = .false.
-   infiltration = .false.
-   store_velocity = .false.
-   store_maximum_velocity = .false.
    !
-   end subroutine
-
-   
    subroutine bathtub_compute_water_levels()
    !
    ! Set the water level in every cell from the weighted boundary water levels.
@@ -240,61 +272,4 @@ contains
    !
    end subroutine
 
-   subroutine read_snapwave_boundary_data()
-   !
-   ! Read the SnapWave input and wave boundary points for use in bathtub mode.
-   !
-   ! Called from: initialize_bathtub (sfincs_bathtub)
-   !
-   use snapwave_data
-   use snapwave_boundaries
-   use snapwave_input, only: read_snapwave_input
-   !
-   ! Read SnapWave input file from sfincs.inp (this will store boundary file names in snapwave_data)
-   !
-   call read_snapwave_input()
-   !
-   bathtub_snapwave_nwbnd = 0
-   !
-   ! Without wave boundary conditions there is nothing to read (wave part is turned off in initialize_bathtub)
-   !
-   if (snapwave_jonswapfile == 'none' .and. netsnapwavefile == 'none' .and. snapwave_bndfile(1:4) == 'none') return
-   !
-   ! Use read_boundary data from snapwave_boundaries
-   !
-   call read_boundary_data()   
-   !
-   allocate(bathtub_snapwave_x_bwv(nwbnd))
-   allocate(bathtub_snapwave_y_bwv(nwbnd))
-   allocate(bathtub_snapwave_hs_bwv(nwbnd))
-   !
-   bathtub_snapwave_nwbnd = nwbnd
-   bathtub_snapwave_x_bwv = x_bwv
-   bathtub_snapwave_y_bwv = y_bwv
-   !
-   end subroutine
-
-   
-   subroutine update_snapwave_boundary_data(tb)
-   !
-   ! Interpolate the SnapWave boundary wave heights to time tb.
-   !
-   ! Input:
-   !   tb : time to interpolate the wave boundary conditions to [s since tref]
-   !
-   ! Called from: initialize_bathtub (sfincs_bathtub)
-   !
-   use snapwave_data
-   use snapwave_boundaries   
-   !
-   implicit none
-   !
-   real*8 :: tb
-   !
-   call update_boundary_points(tb, .true.)
-   !
-   bathtub_snapwave_hs_bwv = hst_bwv
-   !
-   end subroutine
-   
 end module

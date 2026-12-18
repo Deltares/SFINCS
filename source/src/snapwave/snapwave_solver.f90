@@ -76,6 +76,7 @@ contains
       ! Called from: compute_snapwave (sfincs_snapwave)
       !
       use snapwave_data
+      use snapwave_infragravity, only: ig_spreading_reduction_factor
       !
       implicit none
       !
@@ -157,7 +158,8 @@ contains
          !
       endif
       !
-      ! Set Hmx and sinh(kh) for regular waves, and Hmx_ig for IG waves. Note that we use the same gamma for regular and IG waves, but this can be easily changed if needed.
+      ! Set Hmx and sinh(kh) for regular waves, and Hmx_ig for IG waves. Regular waves use Hmx = gamma * h, IG waves use
+      ! their own breaker index gamma_ig in the tanh (Miche-type) formulation.
       !
       !$omp parallel do schedule(static)
       do k = 1, no_nodes
@@ -226,6 +228,19 @@ contains
          !
       endif
       !
+      ! Reduction factor on the IG source term for directional spreading (van Ormondt et al., 2021),
+      ! based on the boundary mean directional spreading; uniform in space
+      !
+      if (igwaves .and. igfac_spreading) then
+         !
+         fac_ig_spreading = ig_spreading_reduction_factor(hsmean_bwv, tpmean_bwv, dsmean_bwv, igfac_xi)
+         !
+      else
+         !
+         fac_ig_spreading = 1.0
+         !
+      endif
+      !
       ! Solve the directional wave energy balance on an unstructured grid
       !
       call timer(t2)
@@ -244,9 +259,10 @@ contains
                                          DoverE, relax_factor_DoverE, relax_factor_DoverA, &             
                                          c_dispT, WsorE, WsorA, SwE, SwA, Tpini, &
                                          igwaves, kwav_ig, cg_ig,H_ig,ctheta_ig,Hmx_ig, ee_ig,fw_ig, &
-                                         beta, srcig, alphaig, Dw_ig, Df_ig, &
+                                         beta, srcig, alphaig, Dw_ig, Df_ig, gam, &
                                          vegetation, no_secveg, veg_ah, veg_bstems, veg_Nstems, veg_Cd, Dveg, &
-                                         zb, nwav, ig_opt, alpha_ig, gamma_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig)
+                                         zb, nwav, ig_opt, alpha_ig, gamma_ig, gammax_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig, &
+                                         fac_ig_spreading)
       !
       call timer(t3)
       !
@@ -271,9 +287,10 @@ contains
                                          DoverE, relax_factor_DoverE, relax_factor_DoverA, &   
                                          c_dispT, WsorE, WsorA, SwE, SwA, Tpini, &
                                          igwaves,kwav_ig, cg_ig,H_ig,ctheta_ig,Hmx_ig, ee_ig,fw_ig, &
-                                         betamean, srcig, alphaig, Dw_ig, Df_ig, &       
+                                         betamean, srcig, alphaig, Dw_ig, Df_ig, gam, &
                                          vegetation, no_secveg, veg_ah, veg_bstems, veg_Nstems, veg_Cd, Dveg, &
-                                         zb, nwav, ig_opt, alfa_ig, gamma_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig)
+                                         zb, nwav, ig_opt, alfa_ig, gamma_ig, gammax_ig, gamma_fac_br, eeinc2ig, Tinc2ig, alphaigfac, shinc2ig, iterative_srcig, &
+                                         fac_ig_spreading)
    !
    ! Solve the stationary 2D wave energy (and wave action) balance by sweeping over the
    ! nodes.
@@ -334,6 +351,7 @@ contains
    !   alfa_ig             : coefficient alpha of the Baldock model for infragravity waves
    !                         [-]
    !   gamma_ig            : breaker index for infragravity waves [-]
+   !   gammax_ig           : maximum ratio of infragravity wave height to water depth [-]
    !   gamma_fac_br        : factor on gamma for the maximum incident wave height in the
    !                         shoaling term
    !   eeinc2ig            : ratio of infragravity to incident energy at the boundary
@@ -343,6 +361,8 @@ contains
    !                         incident waves
    !   iterative_srcig     : compute the infragravity source term implicitly within the
    !                         iterations
+   !   fac_ig_spreading    : reduction factor on the infragravity source term for
+   !                         directional spreading [-]
    !
    ! Input/output:
    !   inner               : mask of the inner nodes (not on a boundary)
@@ -372,7 +392,9 @@ contains
    !   betamean            : mean local bed slope parameter
    !   srcig               : directionally averaged infragravity source term
    !   alphaig             : mean infragravity shoaling parameter
-   !   Dw_ig               : infragravity breaking dissipation [W/m2]
+   !   gam                 : incident wave height over water depth ratio (max over
+   !                         directions) [-]
+   !   Dw_ig              : infragravity breaking dissipation [W/m2]
    !   Df_ig               : infragravity friction dissipation [W/m2]
    !   Dveg                : wave dissipation by vegetation [W/m2]
    !
@@ -415,7 +437,8 @@ contains
    real*4, dimension(no_nodes), intent(in)          :: fw_ig                  ! wave friction factor
    real*4, dimension(no_nodes), intent(out)         :: betamean               ! Mean local bed slope parameter  
    real*4, dimension(no_nodes), intent(out)         :: srcig                  ! Directionally averaged incident wave sink/infragravity source term 
-   real*4, dimension(no_nodes), intent(out)         :: alphaig                ! Mean IG shoaling parameter alpha    
+   real*4, dimension(no_nodes), intent(out)         :: alphaig                ! Mean IG shoaling parameter alpha
+   real*4, dimension(no_nodes), intent(out)         :: gam                    ! Local incident wave height over water depth ratio (max over directions)
    real*4, intent(in)                               :: dt                     ! time step (s)
    real*4, intent(in)                               :: rho                    ! water density
    real*4, intent(in)                               :: alfa,gamma, gammax     ! coefficients in Baldock wave breaking dissipation
@@ -471,7 +494,11 @@ contains
    ! Local variables and arrays
    !
    integer, dimension(:), allocatable         :: ok                     ! mask for fully iterated points
-   integer, dimension(:), allocatable         :: ok_ig                  ! mask for fully iterated IG points   
+   integer, dimension(:), allocatable         :: ok_ig                  ! mask for fully iterated IG points
+   integer, dimension(:), allocatable         :: nofreeze               ! 1 if the node may not be flagged as converged yet (cold, or DoverE still relaxing)
+   integer                                    :: nnofreeze              ! number of nodes held back from the convergence flag
+   real*4                                     :: ek_nosink              ! estimate of the incident energy of the node from its inflow and the lagged DoverE [J/m2]
+   real*4                                     :: dovere_target          ! unrelaxed dissipation ratio of the node [1/s]
    real*4                                     :: dtheta                 ! directional resolution
    real*4                                     :: eemax                  ! maximum wave energy density   
    real*4                                     :: eemax_ig               ! maximum IG wave energy density
@@ -479,12 +506,17 @@ contains
    integer                                    :: sweep,iter            ! sweep number, number of iterations
    integer                                    :: k,k1,k2,count,kn,itheta ! counters (k is grid index)
    integer, dimension(:,:), allocatable       :: indx                   ! index for grid sorted per sweep direction
+   integer, dimension(:), allocatable         :: neu_start              ! first entry in neu_list for each inner node (last entry: neu_start(k + 1) - 1)
+   integer, dimension(:), allocatable         :: neu_list               ! Neumann nodes, grouped per inner node they are connected to
+   integer, dimension(:), allocatable         :: neu_next               ! next free entry in neu_list per inner node (only used to fill neu_list)
+   integer                                    :: ineu                   ! counter over neu_list
    real*4, dimension(:,:), allocatable        :: eeold               ! wave energy density, energy density previous iteration
    real*4, dimension(:,:), allocatable        :: eeold_ig            ! IG wave energy density, energy density previous iteration
    real*4, dimension(:), allocatable          :: Eold                   ! mean wave energy, previous iteration
    real*4, dimension(:,:), allocatable        :: srcig_local            ! Energy source/sink term because of IG wave energy transfer from incident waves
    real*4, dimension(:,:), allocatable        :: beta_local             ! Local bed slope based on bed level per direction      
    real*4, dimension(:,:), allocatable        :: alphaig_local          ! Local infragravity wave shoaling parameter alpha
+   real*4, dimension(:,:), allocatable        :: gam_local              ! Local incident wave height over water depth ratio, per direction
    real*4, dimension(:,:), allocatable        :: depthprev              ! water depth at upwind intersection point per direction     
    real*4, dimension(:), allocatable          :: dee                    ! difference with energy previous iteration
    real*4, dimension(:), allocatable          :: eeprev, cgprev         ! energy density and group velocity at upwind intersection point
@@ -521,11 +553,13 @@ contains
    real*4                                     :: Ek_ig
    real*4                                     :: Hk_ig
    real*4                                     :: alfa_ig,gamma_ig  ! coefficients in Baldock wave breaking dissipation model for IG waves
+   real*4, intent(in)                         :: gammax_ig         ! maximum ratio of IG wave height to water depth
    real*4                                     :: gamma_fac_br    ! factor times gamma that is used to determine the maximum incident wave breaking point in the surf zone using local incident wave height over water depth ratio, among others used to set the IG source term to 0 shallower than this point   
    real*4                                     :: eeinc2ig          ! ratio of incident wave energy as first estimate of IG wave energy at boundary
    real*4                                     :: Tinc2ig           ! ratio compared to period Tinc to estimate Tig
    real*4                                     :: alphaigfac        ! Multiplication factor for IG shoaling source/sink term, default = 1.0
-   real*4                                     :: shinc2ig          ! Ratio of how much of the calculated IG wave source term, is subtracted from the incident wave energy (0-1, 0=default)   
+   real*4                                     :: shinc2ig          ! Ratio of how much of the calculated IG wave source term, is subtracted from the incident wave energy (0-1, 0=default)
+   real*4, intent(in)                         :: fac_ig_spreading  ! reduction factor on the IG source term for directional spreading, uniform in space
    integer, save                              :: callno=1
    integer, intent(in)                        :: baldock_exponent  ! Exponent for multiplying the Baldock dissipation with a factor 'f = (Hloc / Hmax)**iexp' to enhance breaking when H > Hmax, with iexp = 0 (default, means unused), 1 or 2 
    !
@@ -545,6 +579,7 @@ contains
    waveps = 0.0001
    !
    allocate(ok(no_nodes)); ok=0
+   allocate(nofreeze(no_nodes)); nofreeze=0
    allocate(indx(no_nodes,4)); indx=0
    allocate(eeold(ntheta,no_nodes)); eeold=0.0
    allocate(dee(ntheta)); dee=0.0
@@ -570,6 +605,7 @@ contains
       allocate(depthprev(ntheta,no_nodes)); depthprev=0.0
       allocate(beta_local(ntheta,no_nodes)); beta_local=0.0
       allocate(alphaig_local(ntheta,no_nodes)); alphaig_local=0.0
+      allocate(gam_local(ntheta,no_nodes)); gam_local=0.0
       allocate(eeold_ig(ntheta,no_nodes)); eeold_ig=0.0
       allocate(diff_ig(no_nodes)); diff_ig=0.0
       allocate(ok_ig(no_nodes)); ok_ig=0
@@ -586,6 +622,43 @@ contains
    allocate(ra(no_nodes)); ra=0.0
    allocate(srcig_local(ntheta,no_nodes)); srcig_local = 0.0
    !
+   ! Inverse of neumannconnected: for each inner node, the Neumann nodes connected to it
+   ! (entries neu_start(k) to neu_start(k + 1) - 1 of neu_list). Used to update the Neumann
+   ! nodes directly after their inner node in each sweep.
+   !
+   allocate(neu_start(no_nodes + 1)); neu_start = 0
+   allocate(neu_next(no_nodes))
+   !
+   do k = 1, no_nodes
+      !
+      if (neumannconnected(k) > 0) neu_start(neumannconnected(k) + 1) = neu_start(neumannconnected(k) + 1) + 1
+      !
+   enddo
+   !
+   neu_start(1) = 1
+   !
+   do k = 1, no_nodes
+      !
+      neu_start(k + 1) = neu_start(k + 1) + neu_start(k)
+      !
+   enddo
+   !
+   allocate(neu_list(max(neu_start(no_nodes + 1) - 1, 1))); neu_list = 0
+   neu_next = neu_start(1:no_nodes)
+   !
+   do k = 1, no_nodes
+      !
+      if (neumannconnected(k) > 0) then
+         !
+         neu_list(neu_next(neumannconnected(k))) = k
+         neu_next(neumannconnected(k))           = neu_next(neumannconnected(k)) + 1
+         !
+      endif
+      !
+   enddo
+   !
+   deallocate(neu_next)
+   !
    do itheta = 1, ntheta
       sinth(itheta) = sin(theta(itheta))
       costh(itheta) = cos(theta(itheta))
@@ -596,9 +669,10 @@ contains
    Dveg = 0.0
    F    = 0.0
    !
-   ok     = 0
-   indx   = 0
-   eemax  = maxval(ee)
+   ok       = 0
+   nofreeze = 0
+   indx     = 0
+   eemax    = maxval(ee)
    if (igwaves) then
       ok_ig   = 0
       eemax_ig = maxval(ee_ig)
@@ -807,7 +881,8 @@ contains
             !      
             call determine_infragravity_source_sink_term(inner, no_nodes, ntheta, w, ds, prev, dtheta, cg_ig, nwav, depth, zb, H, &
                                                          ee, ee_ig, ig_opt, alphaigfac, &
-                                                         alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br)
+                                                         alphaig_local, beta_local, srcig_local, gamma, gamma_fac_br, gam_local, &
+                                                         fac_ig_spreading)
             !
          endif
          !
@@ -927,10 +1002,41 @@ contains
             !
          endif
          !
+         ! Estimate of the energy the node obtains in this sweep from its upwind inflow and the
+         ! lagged dissipation ratio. A node is cold when its lagged energy is negligible compared
+         ! to this estimate (first SnapWave call, or a wave front that has not arrived yet).
+         !
+         ek_nosink = 0.0
+         !
+         do itheta = 1, ntheta
+            !
+            ek_nosink = ek_nosink + (oneoverdt * ee(itheta, k) + cgprev(itheta) * eeprev(itheta) / ds(itheta, k)) &
+                                  / (oneoverdt + cg(k) / ds(itheta, k) + DoverE(k))
+            !
+         enddo
+         !
+         ek_nosink = ek_nosink * dtheta
+         !
          ! Energy dissipation ratio (with under-relaxation)
          !
-         DoverE(k) = (1.0 - relax_factor_DoverE) * DoverE(k) &
-                   + relax_factor_DoverE * (Dwk + Dfk + Dvegk) / max(Ek, 1.0e-6)
+         dovere_target = (Dwk + Dfk + Dvegk) / max(Ek, 1.0e-6)
+         !
+         ! Do not let the node be flagged as converged while it is cold or while the relaxed
+         ! DoverE is still far from its target. The energy change of such a node is small
+         ! compared to the global maximum (the convergence measure), e.g. a shoreline node
+         ! that collapsed after the first-sweep overshoot, but its solution is not converged.
+         !
+         if (E(k) < 0.01 * ek_nosink .or. abs(dovere_target - DoverE(k)) > 0.1 * max(dovere_target, DoverE(k))) then
+            !
+            nofreeze(k) = 1
+            !
+         else
+            !
+            nofreeze(k) = 0
+            !
+         endif
+         !
+         DoverE(k) = (1.0 - relax_factor_DoverE) * DoverE(k) + relax_factor_DoverE * dovere_target
          !
          Df(k)   = Dfk
          Dw(k)   = Dwk
@@ -949,7 +1055,7 @@ contains
             endif
             !
             DwT  = -c_dispT / (1.0 - ndissip) * (2.0 * pi) / sig(k)**2 * cg(k) * kwav(k) * DoverE(k)
-            DwAk = 1.0 / (2.0 * pi) * (E(k) * DwT + 2.0 * pi * Ak * DoverE(k))
+            DwAk = 1.0 / (2.0 * pi) * (Ek * DwT + 2.0 * pi * Ak * DoverE(k))
             !
             if (iter == 1) then
                DoverA(k) = DwAk / max(Ak, 1.0e-6)
@@ -1125,7 +1231,7 @@ contains
             !
             ! Depth-limit IG energy
             !
-            depthlimfac = max(1.0, (sqrt(sum(ee_ig(:, k)) * dtheta / rhog8) / (gammax * depth(k)))**2)
+            depthlimfac = max(1.0, (sqrt(sum(ee_ig(:, k)) * dtheta / rhog8) / (gammax_ig * depth(k)))**2)
             ee_ig(:, k) = ee_ig(:, k) / depthlimfac
             !
          else
@@ -1133,6 +1239,26 @@ contains
             ee_ig(:, k) = 0.0
             !
          endif
+         !
+         ! Copy the new energy directly to the Neumann nodes connected to this node. Energy then
+         ! travels along a Neumann boundary within one sweep, instead of one node per sweep
+         ! through the copy at the start of each sweep. With wind, cg is copied as well, since
+         ! cg(k) was updated in this sweep and the next inner node uses it as upwind group velocity.
+         !
+         do ineu = neu_start(k), neu_start(k + 1) - 1
+            !
+            kn           = neu_list(ineu)
+            ee(:, kn)    = ee(:, k)
+            ee_ig(:, kn) = ee_ig(:, k)
+            !
+            if (wind) then
+               !
+               aa(:, kn) = aa(:, k)
+               cg(kn)    = cg(k)
+               !
+            endif
+            !
+         enddo
          !
       enddo
       !
@@ -1146,12 +1272,22 @@ contains
             dee     = ee(:, k) - eeold(:, k)
             diff(k) = maxval(abs(dee))
             !
-            if (diff(k) / eemax < crit) then
+            if (diff(k) / eemax < crit .and. nofreeze(k) == 0) then
                ok(k) = 1
             endif
             !
          enddo
          !$omp end parallel do
+         !
+         ! A Neumann boundary node is not solved but copies its inner node at the start of each
+         ! sweep, so it has converged only when its inner node has. Otherwise it can be flagged
+         ! while its inner node is still recovering, and it then stops copying.
+         !
+         do k = 1, no_nodes
+            !
+            if (neumannconnected(k) /= 0) ok(k) = ok(neumannconnected(k))
+            !
+         enddo
          !
          ! Percentage of converged points
          !
@@ -1161,6 +1297,13 @@ contains
          ! Relative maximum error
          !
          error = maxval(diff) / eemax
+         !
+         nnofreeze = sum(nofreeze)
+         !
+         ! Number of nodes not converged and held back per iteration (uncomment for debugging)
+         !
+         !write(logstr,'(a,i8,a,i8)')'      nodes not converged: ', no_nodes - sum(ok), '   held back: ', nnofreeze
+         !call write_log(logstr, 0)
          !
          ! Check convergence of IG waves
          !
@@ -1252,6 +1395,10 @@ contains
             alphaig(k) = sum(alphaig_local(:, k)) / ntheta ! real mean
             !
             srcig(k)   = sum(srcig_local(:, k)) / ntheta ! real mean
+            !
+            ! gam as maximum over directions
+            !
+            gam(k)     = maxval(gam_local(:, k))
             !
          endif
          !

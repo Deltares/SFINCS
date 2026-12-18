@@ -466,6 +466,33 @@ More parameters for model input (only for advanced users)
 	  :units:		-
 	  :default:		bin
 
+	**Bathtub mode:**
+	
+	bathtub
+	  :description:		Bathtub mode: the water level in every cell is interpolated from the boundary water levels, without solving the flow. Discharges, drainage structures, infiltration, precipitation and atmospheric pressure are switched off.
+	  :units:		logical
+	  :default:		False
+	  :min:			False
+	  :max:			True
+	bathtub_dt
+	  :description:		Time step in bathtub mode, also used as his output interval. When not set (-999), dtmapout is used.
+	  :units:		s
+	  :default:		-999 (= dtmapout)
+	  :min:			0
+	  :max:			Inf
+	bathtub_fachs
+	  :description:		In bathtub mode with snapwave = 1, the boundary water levels are raised by bathtub_fachs times the wave height from the SnapWave wave boundary conditions (snapwave_bndfile, snapwave_jonswapfile or netsnapwavefile), as an estimate of wave setup. This is the only wave setup in bathtub mode, also with bathtub_snapwave = 1. The setup is on by default whenever bathtub = 1 and snapwave = 1 with wave boundary conditions; set bathtub_fachs = 0 to run without it.
+	  :units:		-
+	  :default:		0.2
+	  :min:			0.0
+	  :max:			Inf
+	bathtub_snapwave - added from SFINCS v2.5.1 onwards
+	  :description:		In bathtub mode with snapwave = 1, also run the full SnapWave solver on the bathtub water levels, so that the wave fields are available in the output. Wind growth in SnapWave (snapwave_wind = 1) is supported. The SnapWave results do not change the water levels: the wave setup is still bathtub_fachs times the offshore wave height from the SnapWave wave boundary conditions (e.g. snapwave_bhsfile), as without bathtub_snapwave, and not the setup that the wave forces of the SnapWave run would give. The bathtub water levels, including this setup, are the water levels SnapWave runs on.
+	  :units:		logical
+	  :default:		False
+	  :min:			False
+	  :max:			True
+
 	**Drag coefficients:**
 	
 	cdnrb
@@ -486,6 +513,25 @@ More parameters for model input (only for advanced users)
 	  :default:		0.001 0.0025 0.0015
 	  :min:			2 values
 	  :max:			-	  
+
+	**SnapWave infragravity waves:**
+	
+	snapwave_igfac_spreading - added from SFINCS v2.5.1 onwards
+	  :description:		Flag to reduce the SnapWave infragravity source term for the directional spreading of the incident waves, following van Ormondt et al. (2021): f_D = exp(-0.048 * D**0.67 * (1 - tanh(0.51 * xi))), with D the directional spreading (degrees) averaged over the SnapWave boundary points and xi = snapwave_igfac_xi. The factor is uniform in space and only used when snapwave_igwaves = 1. When turned on (snapwave_igfac_spreading = 1), the factor is also written to the map output (fac_ig_spreading) and his output (point_fac_ig_spreading).
+	  :units:		-
+	  :default:		0
+	  :min:			0
+	  :max:			1
+	snapwave_igfac_xi - added from SFINCS v2.5.1 onwards
+	  :description:		Parameter xi in the directional spreading reduction of snapwave_igfac_spreading. In van Ormondt et al. (2021) xi is the surf similarity (Iribarren) parameter xi = tan(beta_sz) / sqrt(Hm0 / L0), with tan(beta_sz) the surf zone bed slope, Hm0 the offshore significant wave height and L0 = g * Tp**2 / (2 * pi) the deep water wave length. In SFINCS xi is for now a user-defined tuning constant, not computed from the local bed slope and wave steepness: 0 works well for mild beaches, a larger value (e.g. 0.5 or 1.0) gives less reduction of the infragravity source term.
+	  :units:		-
+	  :default:		0.0
+	  :min:			0
+	  :max:			-
+	snapwave_gammaxig - added from SFINCS v2.5.1 onwards
+	  :description:		Maximum ratio of infragravity wave height to water depth in SnapWave. IG wave energy is limited to this ratio. Before, the incident wave limit 'snapwave_gammax' (default 999, so effectively no limit) was used for this.
+	  :units:		-
+	  :default:		1.0
 	
 	movingbed_filter - added from SFINCS v2.5.1 onwards
 	  :description:		Width factor of the depth filter applied to an external bed increment before the free surface is lifted with it (and before it is used as the non-hydrostatic moving-bed source). Gaussian with a standard deviation of movingbed_filter times the mean depth of the moving cells (Kajiura-type attenuation); 0 = raw increment, no filter.
@@ -643,11 +689,11 @@ Parameters for model output
 	  :units:		-
 	  :default:		0		  	  
 	storefw
-	  :description:		Flag to turn on writing away the wave forces from SnapWave on 'dtmapout' interval during simulation (storefw = 1)
+	  :description:		Flag to turn on writing away the wave forces from SnapWave on 'dtmapout' interval during simulation (storefw = 1). From SFINCS v2.5.1 onwards, this also writes the his output point_cgig (infragravity wave group velocity) and point_gam (incident wave height over water depth ratio H/h used in the IG shoaling parameter alphaig: the mean of H/h at the node and at its upwind point, maximum over directions); point_gam is only computed when snapwave_igwaves = 1
 	  :units:		-
 	  :default:		0
 	storewavdir
-	  :description:		Flag to turn on writing away the wave direction from SnapWave on 'dtmapout' interval during simulation (storewavdir = 1)
+	  :description:		Flag to turn on writing away the wave direction from SnapWave on 'dtmapout' interval during simulation (storewavdir = 1). In the his output this also writes the directional spreading averaged over the SnapWave boundary points (point_dirspr).
 	  :units:		-
 	  :default:		0
 	storemeteo
@@ -816,7 +862,12 @@ Domain
 	  :description:		More advanced restartfile that can also contain fluxes and velocities. As produced by SFINCS if dtrstout > 0 OR trstout > 0. Type of restart - 1: zs, qx, qy, umean and vmean  - 2: zs, qx, qy - 3: zs
 	  :units:		-
 	  :required:		no 
-	  :format:		bin	
+	  :format:		bin
+	snapwave_fwfile = snapwave_fw.nc - added from SFINCS v2.5.1 onwards
+	  :description:		Spatially varying SnapWave bottom friction factors per cell, for quadtree models only. NetCDF file with dimension mesh2d_nFaces (all cells of the quadtree grid in qtrfile, in the same order) and the variables snapwave_fw (incident waves) and snapwave_fwig (infragravity waves; only read, and then required, when snapwave_igwaves = 1). When given, these values replace the uniform snapwave_fw and snapwave_fwig and their snapwave_fw_ratio and snapwave_fwig_ratio above rgh_lev_land. Can be made with HydroMT-SFINCS (quadtree_snapwave_roughness).
+	  :units:		-
+	  :required:		no
+	  :format:		net	
 
 Forcing - Water levels and waves
 -----

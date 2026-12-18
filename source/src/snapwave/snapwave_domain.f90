@@ -105,12 +105,14 @@ contains
    use snapwave_boundaries
    use snapwave_ncoutput   
    use interp
-   use sfincs_error      
+   use sfincs_error
    use quadtree
+   use snapwave_ncinput, only: read_netcdf_quadtree_to_snapwave
    !
    ! Local input variables
    !
    integer                                     :: k, j, k1, k2, nzs, ntp, inout
+   character(len=256)                          :: varname
    integer*4, dimension(:),     allocatable    :: indices
    real*8,    dimension(:),     allocatable    :: theta360d0 ! wave angles,sine and cosine of wave angles
    real*8,    dimension(:,:),   allocatable    :: ds360d0
@@ -233,6 +235,7 @@ contains
    allocate(beta(no_nodes))
    allocate(srcig(no_nodes))
    allocate(alphaig(no_nodes))
+   allocate(gam(no_nodes))
 !   allocate(uorb(no_nodes))
    allocate(ctheta(ntheta,no_nodes))
    allocate(ctheta_ig(ntheta,no_nodes))
@@ -264,17 +267,76 @@ contains
    allocate(SwA   (no_nodes))
    allocate(DoverE(no_nodes))   
    !
-   ! Spatially-uniform bottom friction coefficients
+   ! Bottom friction coefficients
    !
-   fw = fw0
+   fw    = fw0
    fw_ig = fw0_ig
    !
-   do k=1,no_nodes
-      if (zb(k) > rghlevland) then     
-         fw(k) = fw0 * fwratio
-         fw_ig(k) = fw0_ig * fwigratio           
+   if (snapwave_fwfile /= 'none') then
+      !
+      ! Spatially-varying bottom friction coefficients from netCDF quadtree file
+      !
+      write(logstr,'(a,a)')'Info    : reading SnapWave friction file ', trim(snapwave_fwfile)
+      call write_log(logstr, 0)
+      !
+      exists = check_file_exists(snapwave_fwfile, 'SnapWave friction file', .true.)
+      !
+      if (fwratio /= 1.0 .or. fwigratio /= 1.0) then
+         !
+         call write_log('Info    : snapwave_fw_ratio and snapwave_fwig_ratio are not applied when snapwave_fwfile is given', 0)
+         !
       endif
-   enddo   
+      !
+      varname = 'snapwave_fw'
+      call read_netcdf_quadtree_to_snapwave(snapwave_fwfile, varname, fw)
+      !
+      if (igwaves) then
+         !
+         ! IG friction is only needed (and required in the file) when IG waves are on
+         !
+         varname = 'snapwave_fwig'
+         call read_netcdf_quadtree_to_snapwave(snapwave_fwfile, varname, fw_ig)
+         !
+      endif
+      !
+      ! Friction factors must not be negative (NaN is already stopped by the reader)
+      !
+      if (any(fw < 0.0)) then
+         !
+         write(logstr,'(a,a,a,i0,a)')'SnapWave friction file ', trim(snapwave_fwfile), ' variable snapwave_fw has ', &
+                                     count(fw < 0.0), ' negative values at SnapWave nodes !'
+         call stop_sfincs(trim(logstr), 1)
+         !
+      endif
+      !
+      if (igwaves) then
+         !
+         if (any(fw_ig < 0.0)) then
+            !
+            write(logstr,'(a,a,a,i0,a)')'SnapWave friction file ', trim(snapwave_fwfile), ' variable snapwave_fwig has ', &
+                                        count(fw_ig < 0.0), ' negative values at SnapWave nodes !'
+            call stop_sfincs(trim(logstr), 1)
+            !
+         endif
+         !
+      endif
+      !
+   else
+      !
+      ! Spatially-uniform bottom friction coefficients, multiplied with a ratio above rgh_lev_land
+      !
+      do k = 1, no_nodes
+         !
+         if (zb(k) > rghlevland) then
+            !
+            fw(k)    = fw0 * fwratio
+            fw_ig(k) = fw0_ig * fwigratio
+            !
+         endif
+         !
+      enddo
+      !
+   endif
    !
    ! Initialization of reference tables
    !
@@ -305,8 +367,11 @@ contains
    SwE    = 0.0
    SwA    = 0.0
    DoverE = 0.0
-   windspreadfac = 0.0
    Hmx_ig = 0.0
+   gam    = 0.0
+   !
+   windspreadfac    = 0.0
+   fac_ig_spreading = 1.0
    !
    generate_upw = .true.
    exists = .true.
@@ -1384,10 +1449,11 @@ contains
    use quadtree
    use sfincs_data, only: vegetation_stems_cd, vegetation_stems_height, &
                           vegetation_stems_diameter, vegetation_stems_density, &
-                          vegetation_vertical_segments   
+                          vegetation_vertical_segments
    !
    ! Local input variables
    !
+   integer                                     :: isw
    integer*1, dimension(:),     allocatable    :: msk_tmp
    integer*1, dimension(:),     allocatable    :: msk_tmp2
    real*4,    dimension(:),     allocatable    :: zb_tmp
@@ -1417,8 +1483,10 @@ contains
    integer*1                                   :: md
    integer*1                                   :: nd
    integer*1                                   :: mnu
+   integer                                     :: icorner
    !
    logical                                     :: load_quadtree
+   logical                                     :: corner_inactive
    logical                                     :: n_odd
    logical                                     :: m_odd
    !
@@ -2234,7 +2302,12 @@ contains
          endif
       endif
       !
-      ! Add triangles around stair case boundaries
+      ! Add triangles around stair case boundaries. Where an inner node has two boundary
+      ! neighbours (wave boundary msk=2 or Neumann msk=3) and the cell diagonally between them
+      ! is missing or inactive, no quad is made there. Without this triangle the inner node has
+      ! no upwind points for the directions through the gap, so it is not an inner node in the
+      ! solver and its wave energy is never updated. A netCDF quadtree file keeps the cells
+      ! with snapwave_mask=0, so the corner cell is usually present but inactive.
       !
       ! Inactive cell top left
       !
@@ -2254,7 +2327,13 @@ contains
       ! Check for inactive cell top left
       !
       if (md == 0 .and. nu == 0 .and. md1 > 0 .and. nu1 > 0) then
-         if (msk_tmp(md1) == 2 .and. msk_tmp(nu1) == 2 .and. msk_tmp(ip) == 1 .and. quadtree_nu1(md1) == 0) then
+         !
+         icorner         = quadtree_nu1(md1)
+         corner_inactive = .true.
+         !
+         if (icorner > 0) corner_inactive = (msk_tmp(icorner) == 0)
+         !
+         if (msk_tmp(md1) >= 2 .and. msk_tmp(nu1) >= 2 .and. msk_tmp(ip) == 1 .and. corner_inactive) then
             !
             nfaces           = nfaces + 1
             faces(1, nfaces) = md1
@@ -2268,7 +2347,13 @@ contains
       ! Check for inactive cell bottom left
       !
       if (md == 0 .and. nd == 0 .and. md1 > 0 .and. nd1 > 0) then
-         if (msk_tmp(md1) == 2 .and. msk_tmp(nd1) == 2 .and. msk_tmp(ip) == 1 .and. quadtree_nd1(md1) == 0) then
+         !
+         icorner         = quadtree_nd1(md1)
+         corner_inactive = .true.
+         !
+         if (icorner > 0) corner_inactive = (msk_tmp(icorner) == 0)
+         !
+         if (msk_tmp(md1) >= 2 .and. msk_tmp(nd1) >= 2 .and. msk_tmp(ip) == 1 .and. corner_inactive) then
             !
             nfaces           = nfaces + 1
             faces(1, nfaces) = md1
@@ -2282,7 +2367,13 @@ contains
       ! Check for inactive cell top right
       !
       if (mu == 0 .and. nu == 0 .and. mu1 > 0 .and. nu1 > 0) then
-         if (msk_tmp(mu1) == 2 .and. msk_tmp(nu1) == 2 .and. msk_tmp(ip) == 1 .and. quadtree_nu1(mu1) == 0) then
+         !
+         icorner         = quadtree_nu1(mu1)
+         corner_inactive = .true.
+         !
+         if (icorner > 0) corner_inactive = (msk_tmp(icorner) == 0)
+         !
+         if (msk_tmp(mu1) >= 2 .and. msk_tmp(nu1) >= 2 .and. msk_tmp(ip) == 1 .and. corner_inactive) then
             !
             nfaces           = nfaces + 1
             faces(1, nfaces) = ip
@@ -2296,7 +2387,13 @@ contains
       ! Check for inactive cell bottom right
       !
       if (mu == 0 .and. nd == 0 .and. mu1 > 0 .and. nd1 > 0) then
-         if (msk_tmp(mu1) == 2 .and. msk_tmp(nd1) == 2 .and. msk_tmp(ip) == 1 .and. quadtree_nd1(mu1) == 0) then
+         !
+         icorner         = quadtree_nd1(mu1)
+         corner_inactive = .true.
+         !
+         if (icorner > 0) corner_inactive = (msk_tmp(icorner) == 0)
+         !
+         if (msk_tmp(mu1) >= 2 .and. msk_tmp(nd1) >= 2 .and. msk_tmp(ip) == 1 .and. corner_inactive) then
             !
             nfaces           = nfaces + 1
             faces(1, nfaces) = ip
@@ -2408,26 +2505,21 @@ contains
    veg_bstems = 0.0
    veg_Nstems = 0.0
    !
-   if (vegetation) then 
-      ! copy from the quadtree snapwave_veg
-      nac = 0
+   if (vegetation) then
       !
-      do ip = 1, quadtree_nr_points 
+      ! The vegetation arrays (read in sfincs_vegetation) are stored on all quadtree cells,
+      ! so map them directly from quadtree cell to SnapWave node
+      !
+      do isw = 1, no_nodes
          !
-         if (msk_tmp2(ip)>0) then
-            !
-            nac = nac + 1
-            !
-            ! Set node values for all points in the vertical
-            do iq = 1, no_secveg
-               veg_Cd(nac,iq)     = vegetation_stems_cd(ip,iq)
-               veg_ah(nac,iq)     = vegetation_stems_height(ip,iq)
-               veg_bstems(nac,iq) = vegetation_stems_diameter(ip,iq)
-               veg_Nstems(nac,iq) = vegetation_stems_density(ip,iq)
-            enddo            
-            !
-         endif
-      enddo      
+         ip = index_quadtree_in_snapwave(isw)
+         !
+         veg_Cd(isw, :)     = vegetation_stems_cd(ip, :)
+         veg_ah(isw, :)     = vegetation_stems_height(ip, :)
+         veg_bstems(isw, :) = vegetation_stems_diameter(ip, :)
+         veg_Nstems(isw, :) = vegetation_stems_density(ip, :)
+         !
+      enddo
       !
    endif
    !
