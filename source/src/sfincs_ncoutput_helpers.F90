@@ -223,6 +223,7 @@ module sfincs_ncoutput_helpers
       integer :: inp_varid, total_runtime_varid, average_dt_varid, status_varid
       integer :: manning_varid
       integer :: pnonh_varid
+      integer :: hm0_zs_varid
       integer :: subgridslope_varid
       ! Vegetation
       integer :: nsec_dimid
@@ -264,6 +265,7 @@ module sfincs_ncoutput_helpers
       integer :: dw_varid, df_varid, dwig_varid, dfig_varid, cg_varid, beta_varid, srcig_varid, alphaig_varid
       integer :: cgig_varid, gam_varid
       integer :: runup_gauge_name_varid, runup_gauge_zs_varid
+      integer :: hm0_zs_varid
       !
    end type
    !

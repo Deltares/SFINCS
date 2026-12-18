@@ -52,6 +52,7 @@ libsfincs_la_SOURCES = \
 	sfincs_data.f90 \
 	sfincs_timers.f90 \
 	sfincs_log.f90 \
+	sfincs_nonhydrostatic.f90 \
 	sfincs_date.f90 \
 	sfincs_read.f90 \
 	sfincs_spiderweb.f90 \
@@ -88,6 +89,7 @@ libsfincs_la_SOURCES = \
 	sfincs_infiltration.f90 \
 	sfincs_continuity.f90 \
 	sfincs_domain.f90 \
+	sfincs_bed_update.f90 \
 	sfincs_structures.f90 \
 	sfincs_obspoints.f90 \
 	sfincs_runup_gauges.f90 \
@@ -95,9 +97,8 @@ libsfincs_la_SOURCES = \
 	sfincs_snapwave.f90 \
 	../third_party_open/utils/deg2utm.f90 \
 	sfincs_meteo.f90 \
-        ../third_party_open/bicgstab/bicgstab_solver_ilu.f90 \
-	sfincs_nonhydrostatic.f90 \
 	sfincs_ncoutput_helpers.F90 \
+	sfincs_wave_statistics.f90 \
 	sfincs_ncoutput.F90 \
 	sfincs_output.f90 \
 	sfincs_momentum.f90 \

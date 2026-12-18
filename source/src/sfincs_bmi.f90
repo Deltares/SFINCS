@@ -60,8 +60,8 @@ module sfincs_bmi
    !     Return the current simulation time.
    !     Called from: external BMI caller, through the C interface (e.g. a model coupler)
    !
-   !   update_zbuv()
-   !     Update the bed level at the uv points.
+   !   bmi_update_bed_level()
+   !     Apply the external bed level change dzbext (C name update_bed_level).
    !     Called from: external BMI caller, through the C interface (e.g. a model coupler)
    !
    !   update_apparent_roughness()
@@ -130,6 +130,7 @@ module sfincs_bmi
    use sfincs_lib
    use sfincs_data
    use sfincs_domain
+   use sfincs_bed_update
    use sfincs_wave_enhanced_roughness
    !   
    implicit none
@@ -149,7 +150,7 @@ module sfincs_bmi
    public :: get_end_time
    public :: get_time_step
    public :: get_current_time
-   public :: update_zbuv
+   public :: bmi_update_bed_level
    public :: update_apparent_roughness
    public :: get_sfincs_cell_index
    public :: get_sfincs_cell_indices
@@ -190,9 +191,10 @@ contains
       ! Called from: external BMI caller, through the C interface (e.g. a model coupler)
       !
       integer(kind=c_int) :: ierr
-      bmi  = .true.
-      use_qext = .true.
-      ierr = sfincs_initialize()
+      bmi        = .true.
+      use_qext   = .true.
+      use_dzbext = .false.   ! switched on by the caller with set_logical("dzbext", 1)
+      ierr       = sfincs_initialize()
 
    end function initialize
    
@@ -252,12 +254,15 @@ contains
    ierr = sfincs_finalize()
    
    end function finalize
-
+   !
+   !
    function get_value_ptr(c_var_name, c_data) result(ierr) &
       bind(C, name="get_value_ptr")
    !DIR$ ATTRIBUTES DLLEXPORT :: get_value_ptr
       !
-      ! Return a C pointer to the model variable with the given name.
+      ! Return a C pointer to the model variable with the given name. A variable
+      ! that this model does not have (an array that is not allocated, e.g.
+      ! subgrid_z_zmin in a regular model) gives a null pointer and ierr = -1.
       !
       ! Input:
       !   c_var_name : name of the variable (C string)
@@ -266,32 +271,39 @@ contains
       !   c_data     : C pointer to the variable
       !
       ! Returns:
-      !   ierr       : error code (0 = success)
+      !   ierr       : error code (0 = success, -1 = unknown or not allocated)
       !
       ! Called from: external BMI caller, through the C interface (e.g. a model coupler)
+      !
+      implicit none
       !
       character(kind=c_char), intent(in) :: c_var_name(*)
       type(c_ptr), intent(inout) :: c_data
       integer(kind=c_int) :: ierr
       character(len=strlen(c_var_name, BMI_LENVARADDRESS)) :: var_name
       integer :: c_strlen
-
-      ierr = 0
-
+      !
+      ierr   = 0
+      c_data = c_null_ptr
+      !
       c_strlen = strlen(c_var_name, BMI_LENVARADDRESS)
       var_name = char_array_to_string(c_var_name, c_strlen)
-
+      !
       select case(var_name)
       case("z_xz")
-         c_data = c_loc(z_xz)
+         if (allocated(z_xz)) c_data = c_loc(z_xz)
       case("z_yz")
-         c_data = c_loc(z_yz)
+         if (allocated(z_yz)) c_data = c_loc(z_yz)
       case("zs")
-         c_data = c_loc(zs)
+         if (allocated(zs)) c_data = c_loc(zs)
       case("zb")
-         c_data = c_loc(zb)
+         if (allocated(zb)) c_data = c_loc(zb)
       case("subgrid_z_zmin")
-         c_data = c_loc(subgrid_z_zmin)
+         if (allocated(subgrid_z_zmin)) c_data = c_loc(subgrid_z_zmin)
+      case("z_index_z_n")
+         if (allocated(z_index_z_n)) c_data = c_loc(z_index_z_n)
+      case("z_index_z_m")
+         if (allocated(z_index_z_m)) c_data = c_loc(z_index_z_m)
       case("qext")
          !
          ! qext(np): external source/sink per cell in m3/s (positive = water
@@ -299,21 +311,32 @@ contains
          ! NOTE: before the qsrc restructuring qext was a rate in m/s; couplers
          ! that still provide m/s must now multiply by the cell area.
          !
-         c_data = c_loc(qext)
+         if (allocated(qext)) c_data = c_loc(qext)
+      case("dzbext")
+         !
+         ! dzbext is allocated by set_logical("dzbext", 1)
+         !
+         if (allocated(dzbext)) c_data = c_loc(dzbext)
       case("uorb")
-         c_data = c_loc(uorb)
-      case default
-         c_data = c_null_ptr
-         ierr = -1
+         if (allocated(uorb)) c_data = c_loc(uorb)
       end select
-
+      !
+      if (.not. c_associated(c_data)) then
+         !
+         ierr = -1
+         !
+      endif
+      !
    end function get_value_ptr
-   
+   !
+   !
    function get_var_shape(c_var_name, var_shape) result(ierr) &
       bind(C, name="get_var_shape")
    !DEC$ ATTRIBUTES DLLEXPORT :: get_var_shape
       !
-      ! Return the shape of the model variable with the given name.
+      ! Return the shape of the model variable with the given name. A variable
+      ! that this model does not have (an array that is not allocated, e.g.
+      ! subgrid_z_zmin in a regular model) has shape 0.
       !
       ! Input:
       !   c_var_name : name of the variable (C string)
@@ -322,38 +345,56 @@ contains
       !   var_shape  : shape of the variable
       !
       ! Returns:
-      !   ierr       : error code (0 = success)
+      !   ierr       : error code (0 = success, -1 = unknown variable)
       !
       ! Called from: external BMI caller, through the C interface (e.g. a model coupler)
       !
+      implicit none
+      !
       character(kind=c_char), intent(in) :: c_var_name(*)
-      integer(c_int), intent(inout) :: var_shape(6)
+      integer(c_int), intent(inout) :: var_shape(*)
       character(len=strlen(c_var_name, BMI_LENVARADDRESS)) :: var_name
       integer(kind=c_int) :: ierr
-
-      ierr = 0
-
+      !
+      ! The caller allocates var_shape with get_var_rank entries (1 for every
+      ! variable exposed here), so only var_shape(1) may be written.
+      !
+      ierr         = 0
+      var_shape(1) = 0
+      !
       var_name = char_array_to_string(c_var_name, strlen(c_var_name, BMI_LENVARADDRESS))
-      var_shape = (/0, 0, 0, 0, 0, 0/)
-      
+      !
       select case(var_name)
-      case("z_xz", "z_yz", "zs", "zb", "uorb")
-         var_shape(1) = size(zs)
+      case("z_xz")
+         if (allocated(z_xz)) var_shape(1) = size(z_xz)
+      case("z_yz")
+         if (allocated(z_yz)) var_shape(1) = size(z_yz)
+      case("zs")
+         if (allocated(zs)) var_shape(1) = size(zs)
+      case("zb")
+         if (allocated(zb)) var_shape(1) = size(zb)
       case("subgrid_z_zmin")
-         var_shape(1) = size(subgrid_z_zmin)
-      case("z_index_z_n", "z_index_z_m")
-         var_shape(1) = size(z_index_z_n)
+         if (allocated(subgrid_z_zmin)) var_shape(1) = size(subgrid_z_zmin)
+      case("z_index_z_n")
+         if (allocated(z_index_z_n)) var_shape(1) = size(z_index_z_n)
+      case("z_index_z_m")
+         if (allocated(z_index_z_m)) var_shape(1) = size(z_index_z_m)
       case("qext")
-         var_shape(1) = size(qext)
+         if (allocated(qext)) var_shape(1) = size(qext)
+      case("dzbext")
+         if (allocated(dzbext)) var_shape(1) = size(dzbext)
+      case("uorb")
+         if (allocated(uorb)) var_shape(1) = size(uorb)
       case default
          ierr = -1
       end select
-   
+      !
    end function get_var_shape
-   
+   !
+   !
    function get_var_type(c_var_name, c_type) result(ierr) &
       bind(C, name="get_var_type")
-   !DEC$ ATTRIBUTES DLLEXPORT :: get_var_type   
+   !DEC$ ATTRIBUTES DLLEXPORT :: get_var_type
       !
       ! Return the data type of the model variable with the given name.
       !
@@ -368,18 +409,20 @@ contains
       !
       ! Called from: external BMI caller, through the C interface (e.g. a model coupler)
       !
+      implicit none
+      !
       character(kind=c_char), intent(in) :: c_var_name(*)
       character(kind=c_char), intent(out) ::  c_type(BMI_LENVARTYPE)
       character(len=BMI_LENVARADDRESS-1) :: var_name
       character(len=BMI_LENVARTYPE-1) :: type_name
-
       integer(kind=c_int)              :: ierr
-
-      ierr = 0
-      var_name = char_array_to_string(c_var_name, strlen(c_var_name, BMI_LENVARADDRESS))
-
+      !
+      ierr      = 0
+      type_name = ""
+      var_name  = char_array_to_string(c_var_name, strlen(c_var_name, BMI_LENVARADDRESS))
+      !
       select case(var_name)
-      case("z_xz", "z_yz", "zb", "subgrid_z_zmin", "qext", "uorb")
+      case("z_xz", "z_yz", "zb", "subgrid_z_zmin", "qext", "dzbext", "uorb")
          type_name = "float"
       case("zs")
          type_name = "double"
@@ -388,11 +431,12 @@ contains
       case default
          ierr = -1
       end select
-      
+      !
       c_type = string_to_char_array(trim(type_name), len(trim(type_name)))
-   
+      !
    end function get_var_type
-   
+   !
+   !
    function get_var_rank(c_var_name, rank) result(ierr) &
       bind(C, name="get_var_rank")
    !DEC$ ATTRIBUTES DLLEXPORT :: get_var_rank
@@ -403,32 +447,35 @@ contains
       !   c_var_name : name of the variable (C string)
       !
       ! Output:
-      !   rank       : rank of the variable
+      !   rank       : rank of the variable (0 for an unknown variable)
       !
       ! Returns:
-      !   ierr       : error code (0 = success)
+      !   ierr       : error code (0 = success, -1 = unknown variable)
       !
       ! Called from: external BMI caller, through the C interface (e.g. a model coupler)
+      !
+      implicit none
       !
       character(kind=c_char), intent(in) :: c_var_name(*)
       integer(c_int), intent(out) :: rank
       integer(kind=c_int) :: ierr
-
       character(len=BMI_LENVARADDRESS-1) :: var_name
-      
+      !
       ierr = 0
-
+      rank = 0
+      !
       var_name = char_array_to_string(c_var_name, strlen(c_var_name, BMI_LENVARADDRESS))
-      
+      !
       select case(var_name)
-      case("z_xz", "z_yz", "zs", "zb", "subgrid_z_zmin", "qext", "uorb")
+      case("z_xz", "z_yz", "zs", "zb", "subgrid_z_zmin", "z_index_z_n", "z_index_z_m", "qext", "dzbext", "uorb")
          rank = 1
       case default
          ierr = -1
       end select
-
+      !
    end function get_var_rank
-
+   !
+   !
    function set_logical(c_flag_name, ival) result(ierr) bind(C, name="set_logical")
    !DEC$ ATTRIBUTES DLLEXPORT :: set_logical
       !
@@ -465,7 +512,23 @@ contains
          ! Switch the external source/sink qext (m3/s per cell) on or off
          !
          use_qext = bval
-         !write(*,*)'use_qext = ', use_qext 
+         !write(*,*)'use_qext = ', use_qext
+      case("dzbext")
+         !
+         ! Lazily allocate the external delta-bed-level array on first enable.
+         ! Once allocated we keep it around; toggling the flag off later just
+         ! disables the update path without freeing memory (same pattern as
+         ! qext is handled elsewhere).
+         !
+         if (bval .and. .not. allocated(dzbext)) then
+            !
+            allocate(dzbext(np))
+            dzbext = 0.0
+            !
+         endif
+         !
+         use_dzbext = bval
+         !
       case default
          ierr = -1
       end select
@@ -556,20 +619,22 @@ contains
 
    end function get_current_time
 
-   function update_zbuv() result(ierr) bind(C, name="update_zbuv")
-   ! Update bed level at uv points
+   function bmi_update_bed_level() result(ierr) bind(C, name="update_bed_level")
+   ! Apply dzbext to the bed-level arrays (zb or subgrid_z_zmin/zmax and
+   ! subgrid_uv_zmin/zmax), rebuild zbuvmx for non-subgrid runs, lift the water
+   ! surface over the moving cells and refresh the bed level at observation points.
    !
    ! Returns:
    !   ierr : error code (0 = success)
    !
    ! Called from: external BMI caller, through the C interface (e.g. a model coupler)
    !
-   !DEC$ ATTRIBUTES DLLEXPORT :: update_zbuv
+   !DEC$ ATTRIBUTES DLLEXPORT :: bmi_update_bed_level
       integer(kind=c_int) :: ierr
-      call compute_zbuvmx()
+      call update_bed_level()
       ierr = 0
-   
-   end function update_zbuv
+
+   end function bmi_update_bed_level
    
    function update_apparent_roughness() result(ierr) bind(C, name="update_apparent_roughness")
    ! Update apparent roughness at uv points

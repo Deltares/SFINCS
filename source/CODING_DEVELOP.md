@@ -24,6 +24,7 @@ Driver and data:
 | `sfincs_data.f90` | All global variables: parameters, flags, grid and index arrays, model state. |
 | `sfincs_input.f90` | Reads `sfincs.inp` (`get_keyword`), with defaults. |
 | `sfincs_domain.f90` | Sets up the domain: process flags, mesh, bathymetry, boundaries, roughness, storage, vegetation, initial state. |
+| `sfincs_bed_update.f90` | Bed level change during the run (moving bed), driven through the BMI: moves the bed, lifts the water surface with the depth-filtered increment and updates the derived bed arrays. |
 | `sfincs_openacc.f90` | Copies arrays to and from the GPU at the start and end of the run. |
 
 Solver:
@@ -32,7 +33,7 @@ Solver:
 |---|---|
 | `sfincs_momentum.f90` | `compute_fluxes`: fluxes `q` and velocities `uv` at the uv points. Terms that act on the flow between cells go here. |
 | `sfincs_continuity.f90` | `update_continuity`: collects sources and sinks in `qsrc` and updates the water levels (regular or subgrid). |
-| `sfincs_nonhydrostatic.f90` | Non-hydrostatic pressure correction (regular grids only). |
+| `sfincs_nonhydrostatic.f90` | Non-hydrostatic pressure correction (regular and quadtree grids, also in subgrid mode). Holds its own keywords and the mask of the pressure solve; called once per time step after the momentum update. |
 | `sfincs_bathtub.f90` | Bathtub mode: water levels without solving the flow. |
 
 Grid and input:
@@ -61,7 +62,6 @@ Forcing and processes:
 | `sfincs_wavemaker.f90` | Wave makers along polylines. |
 | `sfincs_wave_enhanced_roughness.f90` | Wave-enhanced bed roughness. |
 | `sfincs_snapwave.f90` | Coupling with the SnapWave wave solver (`snapwave/`). |
-| `sfincs_advection_diffusion.f90` | Tracer advection and diffusion (experimental). |
 
 Output and utilities:
 
@@ -72,6 +72,7 @@ Output and utilities:
 | `sfincs_obspoints.f90`, `sfincs_crosssections.f90`, `sfincs_runup_gauges.f90` | Observation points, cross-sections and run-up gauges. |
 | `sfincs_log.f90`, `sfincs_error.f90`, `sfincs_timers.f90` | Log output (`write_log`), stopping with an error (`stop_sfincs`), timers. |
 | `sfincs_date.f90`, `sfincs_timestep_analysis.f90`, `utils/` | Date utilities, time-step analysis, polygon helpers. |
+| `sfincs_wave_statistics.f90` | Statistics of the waves resolved by SFINCS: Hm0 from the running water-level variance (`storehm0zs`). Holds its own arrays and copies them to the GPU itself. |
 
 `snapwave/` holds the SnapWave wave solver (LGPL). `source/third_party_open/` holds external code that is not modified.
 
@@ -88,7 +89,7 @@ Output and utilities:
    4. `initialize_boundaries`, `initialize_roughness`, `initialize_storage_volume`, `initialize_vegetation`.
    5. `initialize_hydro`: initial water levels and fluxes (including restart).
 4. Structures, boundary data, observation points, cross-sections, run-up gauges.
-5. Processes: `initialize_infiltration`, `initialize_discharges`, `initialize_src_structures`, `initialize_urban_drainage`, then non-hydrostatic, wave makers and bathtub when switched on.
+5. Processes: `initialize_infiltration`, `initialize_discharges`, `initialize_src_structures`, `initialize_urban_drainage`, `initialize_wave_statistics`, then non-hydrostatic, wave makers and bathtub when switched on.
 6. SnapWave coupling, when switched on. Then, in bathtub mode with SnapWave, `initialize_bathtub_wave_setup` adds `bathtub_fachs` times the boundary wave height to the boundary water levels.
 7. `initialize_output`.
 8. `deallocate_quadtree`: the quadtree neighbour arrays (`quadtree_md`, `quadtree_mu`, ...) are freed here. Code that needs them must run before this point.
@@ -109,6 +110,7 @@ A new process that has its own input is initialised in step 5. A new spatial fie
    2. `compute_fluxes` (`sfincs_momentum.f90`): fluxes at the uv points.
    3. Wave-maker fluxes, fluxes over structures (weirs, thin dams), non-hydrostatic correction.
    4. `update_continuity` (`sfincs_continuity.f90`): river discharges, drainage structures, infiltration and urban drainage add to `qsrc`; then the water levels are updated.
+   5. `update_wave_statistics` (`sfincs_wave_statistics.f90`), when `storehm0zs` is on: running water-level variance.
 6. `write_output` when output is due.
 
 Where a new term goes:

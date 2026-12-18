@@ -77,6 +77,7 @@ module sfincs_lib
    use sfincs_log
    use sfincs_timers
    use sfincs_timestep_analysis
+   use sfincs_wave_statistics
    !
    implicit none
    !
@@ -187,6 +188,8 @@ module sfincs_lib
    call initialize_src_structures()   ! Reads drn file (pumps / culverts / check valves / gates) and dkb file (dike breaches)
    !
    call initialize_urban_drainage()   ! Reads urb file (per-zone polygon drainage + outfall)
+   !
+   call initialize_wave_statistics()  ! Hm0 from the water-level variance (storehm0zs)
    !
    if (nonhydrostatic) then
       !
@@ -555,7 +558,7 @@ module sfincs_lib
          !      
          if (nonhydrostatic) then
             !
-            if (t < nh_tstop) then ! Check if non-hydrostatic corrections still need to be made
+            if (t < nonh_tstop) then ! Check if non-hydrostatic corrections still need to be made
                !
                ! Apply non-hydrostatic pressure corrections to q and uv
                !
@@ -568,6 +571,14 @@ module sfincs_lib
          ! Update water levels (also adds discharges, drainage structures, infiltration and urban drainage to qsrc)
          !
          call update_continuity(t, dt)
+         !
+         if (store_hm0_zs) then
+            !
+            call timer_start('zs variance')
+            call update_wave_statistics(dt)
+            call timer_stop('zs variance')
+            !
+         endif
          !
       endif   
       !
@@ -643,6 +654,8 @@ module sfincs_lib
    !
    call finalize_output(t, ntmaxout, tmaxout)
    !
+   call finalize_wave_statistics()
+   !
    call finalize_openacc() ! Exit data region
    !
    call write_finished_log(dtavg)
@@ -656,6 +669,14 @@ module sfincs_lib
    if (write_time_output) then
       !
       call write_runtimes_file(123, 'runtimes.txt')
+      !
+   endif
+   !
+   if (nonhydrostatic .and. nh_solve_count > 0) then
+      !
+      write(logstr,'(a,f8.2,a,i0,a,i0,a)') ' Non-hydrostatic CG iterations : ', &
+         real(nh_iter_total) / real(nh_solve_count), ' avg / ', nh_iter_max, ' max  (', nh_solve_count, ' solves)'
+      call write_log(logstr, 1)
       !
    endif
    !

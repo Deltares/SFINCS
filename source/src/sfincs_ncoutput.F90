@@ -130,9 +130,8 @@
 ! - the variable itself is grid-agnostic (SnapWave output now reads the
 !   snapwave_* node arrays via use_sw_index on both quadtree and regular).
 !
-! Model-physics asymmetries that propagate into output (not a netCDF concern):
-! - dynamic bed level (`store_dynamic_bed_level`) only updates on regular
-!   non-subgrid runs, so zb is time-varying there and static everywhere else.
+! Dynamic bed level (`store_dynamic_bed_level`): zb gets a time dimension on
+! all grid types. For subgrid runs zb holds subgrid_z_zmin.
 !
 ! ============================================================================
 module sfincs_ncoutput
@@ -498,11 +497,11 @@ contains
    endif
    !
    ! -------------------------------------------------------
-   ! zb: time-varying only on regular non-subgrid runs with store_dynamic_bed_level;
-   ! static for quadtree, subgrid, or static-bed regular runs.
+   ! zb: time-varying with store_dynamic_bed_level (bed can change through
+   ! BMI dzbext), static otherwise. For subgrid runs zb holds subgrid_z_zmin.
    ! Def condition matches the write condition in ncoutput_update_map.
    ! -------------------------------------------------------
-   if (.not. use_quadtree .and. store_dynamic_bed_level .and. .not. subgrid) then
+   if (store_dynamic_bed_level) then
       call def_time_cell_float('zb', map_file%zb_varid, 'm', 'Bed level above reference level', standard_name='altitude')
    else
       call def_static_cell_float('zb', map_file%zb_varid, 'm', 'Bed level above reference level', standard_name='altitude')
@@ -691,9 +690,9 @@ contains
            flag_values=(/0, 1, 2, 3/), &
            flag_meanings='inactive active wave_boundary neumann_boundary')
       !
-      call def_time_cell_float('hm0', map_file%hm0_varid, 'm', 'Hm0 wave height', standard_name='hm0_wave_height')
+      call def_time_cell_float('hm0', map_file%hm0_varid, 'm', 'Hm0 wave height in SnapWave - incoming', standard_name='hm0_wave_height')
       !
-      call def_time_cell_float('hm0ig', map_file%hm0ig_varid, 'm', 'Hm0 infragravity wave height', &
+      call def_time_cell_float('hm0ig', map_file%hm0ig_varid, 'm', 'Hm0 infragravity wave height in SnapWave - incoming', &
            standard_name='hm0_ig_wave_height')
       !
       call def_time_cell_float('tp', map_file%tp_varid, 's', 'Peak wave period', standard_name='peak_wave_period')
@@ -740,6 +739,13 @@ contains
    !
    if (nonhydrostatic) then
       call def_time_cell_float('pnonh', map_file%pnonh_varid, 'N m-2', 'Non-hydrostatic pressure')
+   endif
+   !
+   if (store_hm0_zs) then
+      !
+      call def_time_cell_float('hm0_zs', map_file%hm0_zs_varid, 'm', 'Hm0 wave height from water level variance in SFINCS - total, inc and/or IG', &
+           standard_name='sea_surface_wave_significant_height')
+      !
    endif
    !
    ! Runtime scalars
@@ -811,12 +817,10 @@ contains
    !
    ! Cell-data writes — uniform via gather/put helpers
    !
-   ! zb static write — fires whenever the def chose the static shape.
-   ! That is: quadtree, OR regular without dynamic bed level, OR subgrid
-   ! (subgrid_z_zmin is a single value per cell so dynamic bed level does
-   ! not apply). The complement (regular + dynamic bed level + non-subgrid)
-   ! is written each timestep in ncoutput_update_map instead.
-   if (use_quadtree .or. .not. store_dynamic_bed_level .or. subgrid) then
+   ! zb static write — only when the def chose the static shape. With
+   ! store_dynamic_bed_level, zb is written each timestep in
+   ! ncoutput_update_map instead.
+   if (.not. store_dynamic_bed_level) then
       if (subgrid) then
          call put_static_cell_float(map_file%ncid, map_file%zb_varid, subgrid_z_zmin, FILL_VALUE)
       else
@@ -1074,6 +1078,13 @@ contains
       call def_time_point_float('point_h', his_file%h_varid, 'm', 'Water depth', standard_name='depth')
    endif
    !
+   if (store_hm0_zs) then
+      !
+      call def_time_point_float('point_hm0_zs', his_file%hm0_zs_varid, 'm', 'Hm0 wave height from water level variance in SFINCS - total, inc and/or IG', &
+           standard_name='sea_surface_wave_significant_height')
+      !
+   endif
+   !
    if (store_velocity) then
       call def_time_point_float('point_u', his_file%u_varid, 'm s-1', 'Flow velocity x-component', &
            standard_name='sea_water_x_velocity')
@@ -1107,9 +1118,10 @@ contains
    endif
    !
    if (snapwave) then
-      call def_time_point_float('point_hm0', his_file%hm0_varid, 'm', 'Hm0 wave height', standard_name='hm0_wave_height')
+      call def_time_point_float('point_hm0', his_file%hm0_varid, 'm', 'Hm0 wave height in SnapWave - incoming', &
+           standard_name='hm0_wave_height')
       !
-      call def_time_point_float('point_hm0ig', his_file%hm0ig_varid, 'm', 'Hm0 infragravity wave height', &
+      call def_time_point_float('point_hm0ig', his_file%hm0ig_varid, 'm', 'Hm0 infragravity wave height in SnapWave - incoming', &
            standard_name='hm0_ig_wave_height')
       !
       call def_time_point_float('point_tp', his_file%tp_varid, 's', 'Peak wave period', standard_name='peak_wave_period')
@@ -1393,13 +1405,14 @@ contains
    use sfincs_snapwave
    use snapwave_data, only: hmin, igwaves, igfac_spreading
    use quadtree
+   use sfincs_wave_statistics, only: compute_hm0_zs_map
    !
    implicit none
    !
    real*8  :: t
    integer :: ntmapout, nm
    real*4  :: sq2, hloc
-   real*4, dimension(:), allocatable :: uxy, vxy, pnh_full
+   real*4, dimension(:), allocatable :: uxy, vxy, pnh_full, hm0_zs
    !
    sq2 = sqrt(2.0)
    !
@@ -1414,9 +1427,13 @@ contains
       call write_cell_var_wet(map_file%ncid, map_file%zs_varid, real(zs,4), zb,             ntmapout)
    endif
    !
-   ! Optional time-varying zb (regular grid, non-subgrid)
-   if (.not. use_quadtree .and. store_dynamic_bed_level .and. .not. subgrid) then
-      call write_cell_var(map_file%ncid, map_file%zb_varid, zb, ntmapout)
+   ! Optional time-varying zb (subgrid_z_zmin for subgrid runs)
+   if (store_dynamic_bed_level) then
+      if (subgrid) then
+         call write_cell_var(map_file%ncid, map_file%zb_varid, subgrid_z_zmin, ntmapout)
+      else
+         call write_cell_var(map_file%ncid, map_file%zb_varid, zb,             ntmapout)
+      endif
    endif
    !
    ! h = zs - zref, only in wet cells (consistent with zs, hmax and point_h)
@@ -1551,6 +1568,20 @@ contains
       deallocate(pnh_full)
    endif
    !
+   ! Hm0 from the running water-level variance
+   !
+   if (store_hm0_zs) then
+      !
+      allocate(hm0_zs(np))
+      !
+      call compute_hm0_zs_map(hm0_zs)
+      !
+      call write_cell_var(map_file%ncid, map_file%hm0_zs_varid, hm0_zs, ntmapout)
+      !
+      deallocate(hm0_zs)
+      !
+   endif
+   !
    NF90(nf90_sync(map_file%ncid))
    !
    end subroutine ncoutput_update_map
@@ -1574,7 +1605,8 @@ contains
    use sfincs_src_structures, only: nr_src_structures, src_struc_q_now, src_struc_breach_width, src_struc_type, structure_dike_breach, src_struc_fraction_open
    use sfincs_discharges,     only: qtsrc, nr_discharge_points
    use sfincs_urban_drainage, only: nr_urban_drainage_zones, urban_drainage_q_total
-   use snapwave_data,         only: igwaves, igfac_spreading
+   use snapwave_data,          only: igwaves, igfac_spreading
+   use sfincs_wave_statistics, only: compute_hm0_zs_points
    !
    implicit none
    !
@@ -1584,6 +1616,7 @@ contains
    real*8  :: t
    real*4, dimension(nobs) :: uobs, vobs, uvmag, uvdir
    real*4, dimension(nobs) :: twndmag, twnddir
+   real*4, dimension(nobs) :: hm0_zs_obs
    real*4, dimension(:), allocatable :: qq, zz
    !
    NF90(nf90_put_var(his_file%ncid, his_file%time_varid, t, (/nthisout/)))
@@ -1622,6 +1655,14 @@ contains
       !
       if (.not. subgrid .or. store_hsubgrid) then
          NF90(nf90_put_var(his_file%ncid, his_file%h_varid, hobs, (/1, nthisout/)))
+      endif
+      !
+      if (store_hm0_zs) then
+         !
+         call compute_hm0_zs_points(nmindobs, hm0_zs_obs, nobs)
+         !
+         NF90(nf90_put_var(his_file%ncid, his_file%hm0_zs_varid, hm0_zs_obs, (/1, nthisout/)))
+         !
       endif
       !
       if (store_velocity)          call compute_uv_at_obs_points(uobs, vobs, uvmag, uvdir)
@@ -2018,6 +2059,8 @@ contains
    ! Called from: ncoutput_his_init (sfincs_ncoutput), ncoutput_map_init (sfincs_ncoutput)
    !
    use sfincs_data
+   use sfincs_nonhydrostatic, only: nonh_fnudge, nonh_tstop, nonh_tol, nonh_itermax, nonh_movingbed, nonh_filter, &
+                                    nonh_brfr, nonh_treform, nonh_pade_beta
    use sfincs_src_structures, only: drnfile
    use sfincs_discharges,     only: srcfile, disfile, netsrcdisfile
    !
@@ -2137,11 +2180,16 @@ contains
         NF90(nf90_put_att(ncid, varid, 'factor_pres',factor_pres))
         NF90(nf90_put_att(ncid, varid, 'factor_prcp',factor_prcp))
         NF90(nf90_put_att(ncid, varid, 'factor_spw_size',factor_spw_size))
-        NF90(nf90_put_att(ncid, varid, 'nonh',logical2int(nonhydrostatic)))
-        NF90(nf90_put_att(ncid, varid, 'nh_fnudge',nh_fnudge))
-        NF90(nf90_put_att(ncid, varid, 'nh_tstop',nh_tstop))
-        NF90(nf90_put_att(ncid, varid, 'nh_tol',nh_tol))
-        NF90(nf90_put_att(ncid, varid, 'nh_itermax',nh_itermax))
+        NF90(nf90_put_att(ncid, varid, 'nonhydrostatic',logical2int(nonhydrostatic)))
+        NF90(nf90_put_att(ncid, varid, 'nonh_fnudge',nonh_fnudge))
+        NF90(nf90_put_att(ncid, varid, 'nonh_tstop',nonh_tstop))
+        NF90(nf90_put_att(ncid, varid, 'nonh_tol',nonh_tol))
+        NF90(nf90_put_att(ncid, varid, 'nonh_itermax',nonh_itermax))
+        NF90(nf90_put_att(ncid, varid, 'nonh_movingbed',logical2int(nonh_movingbed)))
+        NF90(nf90_put_att(ncid, varid, 'nonh_filter',nonh_filter))
+        NF90(nf90_put_att(ncid, varid, 'nonh_brfr',nonh_brfr))
+        NF90(nf90_put_att(ncid, varid, 'nonh_treform',nonh_treform))
+        NF90(nf90_put_att(ncid, varid, 'nonh_pade_beta',nonh_pade_beta))
         !
         ! Domain
         !
@@ -2215,6 +2263,8 @@ contains
         NF90(nf90_put_att(ncid, varid, 'storevel',logical2int(store_velocity)))
         NF90(nf90_put_att(ncid, varid, 'storecumprcp',logical2int(store_cumulative_precipitation)))
         NF90(nf90_put_att(ncid, varid, 'storetwet',logical2int(store_twet)))
+        NF90(nf90_put_att(ncid, varid, 'storehm0zs',logical2int(store_hm0_zs)))
+        NF90(nf90_put_att(ncid, varid, 'hm0zs_filter_time',hm0zs_filter_time))
         NF90(nf90_put_att(ncid, varid, 'storehsubgrid',logical2int(store_hsubgrid)))
         NF90(nf90_put_att(ncid, varid, 'twet_threshold',twet_threshold))
         NF90(nf90_put_att(ncid, varid, 'store_tsunami_arrival_time',logical2int(store_tsunami_arrival_time)))
