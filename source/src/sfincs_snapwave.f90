@@ -121,7 +121,7 @@ contains
    logical       :: crsgeo
    !
    build_revision = '$Rev: git SFINCS_SnapWave:branch:stable_snapwave_version' 
-   build_date     = '$Date: 2026-12-17'
+   build_date     = '$Date: 2026-12-18'
    !
    call write_log('', 1)
    call write_log('----------- Welcome to SnapWave ---------', 1)
